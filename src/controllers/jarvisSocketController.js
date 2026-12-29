@@ -1,0 +1,426 @@
+import { WebSocketServer, WebSocket } from 'ws';
+import { ENV, GEMINI_LIVE_PROFILES } from '../config/env.js';
+import { JARVIS_SYSTEM_PROMPT, JARVIS_TOOLS_GEMINI } from '../config/jarvisPrompt.js';
+import { getBrasiliaNow } from '../services/timeSyncService.js';
+import { pesquisarWeb, shouldSearchWeb } from '../services/webSearchService.js';
+
+function computePcm16Rms(pcmBuffer) {
+  const samples = Math.floor(pcmBuffer.length / 2);
+  if (samples === 0) return 0;
+  let sumSq = 0;
+  for (let i = 0; i < samples; i++) {
+    const s = pcmBuffer.readInt16LE(i * 2) / 32768;
+    sumSq += s * s;
+  }
+  return Math.sqrt(sumSq / samples);
+}
+
+function buildGeminiSetupMessage(profile, fullSystemPrompt) {
+  const setup = {
+    model: profile.id,
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      temperature: 0.4,
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName: ENV.GEMINI_VOICE }
+        }
+      }
+    },
+    systemInstruction: {
+      parts: [{ text: fullSystemPrompt }]
+    }
+  };
+
+  if (profile.capabilities.transcription) {
+    setup.inputAudioTranscription = {};
+    setup.outputAudioTranscription = {};
+  }
+  if (profile.capabilities.tools) {
+    setup.tools = JARVIS_TOOLS_GEMINI;
+  }
+  return { setup };
+}
+
+function adaptOutgoingPayload(rawPayload, profile) {
+  if (profile.capabilities.audioInputFormat !== 'mediaChunks') return rawPayload;
+  try {
+    const parsed = JSON.parse(rawPayload);
+    if (parsed.realtimeInput?.audio) {
+      return JSON.stringify({ realtimeInput: { mediaChunks: [parsed.realtimeInput.audio] } });
+    }
+  } catch {
+    // keep raw payload
+  }
+  return rawPayload;
+}
+
+export function attachJarvisWebSocket({
+  server,
+  memory,
+  hardware,
+  aiRouter,
+  executeSystemTool,
+  activeSessions
+}) {
+  const wss = new WebSocketServer({ server, path: '/ws/jarvis' });
+
+  const buildFullSystemPrompt = () => {
+    const nowInfo = getBrasiliaNow();
+    return `${JARVIS_SYSTEM_PROMPT}\n\n${nowInfo.promptLine}${memory.buildMemoryPromptBlock()}`;
+  };
+
+  wss.on('connection', (clientWs) => {
+    const upstreamBaseUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${ENV.GEMINI_API_KEY}`;
+
+    let activeWs = null;
+    let activeProfile = GEMINI_LIVE_PROFILES[0];
+    let activeReady = false;
+    let clientNotifiedSetup = false;
+    let clientClosed = false;
+    let fallbackMode = false;
+
+    const pendingMessages = [];
+    const conversationHistory = memory.getRecentTurnsForChat(8);
+    let currentInputBuffer = '';
+    let currentOutputBuffer = '';
+
+    let vadChunks = [];
+    let speechActive = false;
+    let silentChunkCount = 0;
+    let fallbackBusy = false;
+
+    const sendToClient = (payload) => {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify(payload));
+      }
+    };
+
+    const pushHistory = (role, text) => {
+      const cleaned = (text || '').trim();
+      if (!cleaned) return;
+      conversationHistory.push({ role, content: cleaned });
+      if (conversationHistory.length > 16) {
+        conversationHistory.splice(0, conversationHistory.length - 16);
+      }
+      memory.recordTurn(role, cleaned);
+      memory.logInternal(`${role}: ${cleaned.slice(0, 180)}`);
+    };
+
+    const injectUploadContext = ({ processedFiles, analysis }) => {
+      const fileNames = processedFiles.map((f) => f.name).join(', ');
+      pushHistory('user', `[Arquivos enviados para análise: ${fileNames}]`);
+      pushHistory('assistant', analysis);
+
+      if (!fallbackMode && activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
+        const parts = [];
+        for (const f of processedFiles) {
+          if (f.base64 && f.kind === 'image') {
+            parts.push({ inlineData: { mimeType: f.mimeType, data: f.base64 } });
+          } else if (f.extractedText !== null) {
+            parts.push({ text: `[Conteúdo de ${f.name}]:\n${f.extractedText.slice(0, 12000)}` });
+          }
+        }
+        parts.push({
+          text: `[Contexto atualizado: o usuário enviou os arquivos (${fileNames}). Resumo já gerado: ${analysis}. Use essas informações caso ele faça perguntas por voz.]`
+        });
+
+        activeWs.send(
+          JSON.stringify({
+            clientContent: { turns: [{ role: 'user', parts }], turnComplete: false }
+          })
+        );
+      }
+    };
+
+    activeSessions.add(injectUploadContext);
+
+    const enterFallbackMode = (reason) => {
+      if (fallbackMode || clientClosed) return;
+      fallbackMode = true;
+      activeReady = false;
+      activeWs = null;
+      console.warn(`[Núcleo] Modo fallback STT -> LLM -> TTS ativado silenciosamente (${reason}).`);
+
+      if (!clientNotifiedSetup) {
+        clientNotifiedSetup = true;
+        sendToClient({ setupComplete: {} });
+      }
+    };
+
+    const processFallbackSpeech = async (pcmBuffer) => {
+      if (fallbackBusy || clientClosed) return;
+      fallbackBusy = true;
+
+      try {
+        const transcript = await aiRouter.transcribeAudioGroq(pcmBuffer, 16000);
+        if (!transcript || transcript.length < 2) return;
+
+        sendToClient({ serverContent: { inputTranscription: { text: transcript } } });
+        pushHistory('user', transcript);
+
+        let turnHistory = conversationHistory;
+        if (shouldSearchWeb(transcript)) {
+          sendToClient({ jarvisStatus: 'searching' });
+          try {
+            const searchData = await pesquisarWeb(transcript);
+            if (searchData.results?.length > 0) {
+              const nowInfo = getBrasiliaNow();
+              const formatted = searchData.results
+                .slice(0, 5)
+                .map((r, idx) => `[${idx + 1}] ${r.title}\nResumo: ${r.snippet}\nLink: ${r.url}`)
+                .join('\n\n');
+              turnHistory = [
+                ...conversationHistory.slice(0, -1),
+                {
+                  role: 'user',
+                  content: `${transcript}\n\n[Dados reais pesquisados na internet em ${nowInfo.dateStr} ${nowInfo.timeStr} (UTC-3)]:\n${formatted}\n\nResponda diretamente como J.A.R.V.I.S. usando os dados acima.`
+                }
+              ];
+            }
+          } catch {
+            // proceed without search context
+          }
+        }
+
+        const { text: reply } = await aiRouter.generateFallbackReply({
+          history: turnHistory,
+          systemPrompt: buildFullSystemPrompt(),
+          executeTool: (name, args) => executeSystemTool(name, args, conversationHistory),
+          onAction: (action) => sendToClient({ jarvisAction: action })
+        });
+
+        pushHistory('assistant', reply);
+        sendToClient({ serverContent: { outputTranscription: { text: reply } } });
+        sendToClient({ jarvisFallbackSpeak: { text: reply } });
+        sendToClient({ serverContent: { turnComplete: true } });
+      } catch (err) {
+        console.error(`[Núcleo] Erro no pipeline fallback: ${err.message}`);
+      } finally {
+        fallbackBusy = false;
+      }
+    };
+
+    const handleFallbackAudioChunk = (base64Pcm) => {
+      if (fallbackBusy) return;
+      const pcmBuffer = Buffer.from(base64Pcm, 'base64');
+      const rms = computePcm16Rms(pcmBuffer);
+
+      if (rms > 0.015) {
+        if (!speechActive) {
+          speechActive = true;
+          sendToClient({ serverContent: { interrupted: true } });
+        }
+        silentChunkCount = 0;
+        vadChunks.push(pcmBuffer);
+        if (vadChunks.length > 750) {
+          const merged = Buffer.concat(vadChunks);
+          vadChunks = [];
+          speechActive = false;
+          silentChunkCount = 0;
+          processFallbackSpeech(merged);
+        }
+      } else if (speechActive) {
+        vadChunks.push(pcmBuffer);
+        silentChunkCount++;
+        if (silentChunkCount >= 18) {
+          const merged = Buffer.concat(vadChunks);
+          vadChunks = [];
+          speechActive = false;
+          silentChunkCount = 0;
+          if (merged.length >= 4800) processFallbackSpeech(merged);
+        }
+      }
+    };
+
+    const connectGemini = (profileIndex) => {
+      if (clientClosed) return;
+      if (aiRouter.isGeminiInCooldown() || profileIndex >= GEMINI_LIVE_PROFILES.length) {
+        enterFallbackMode('Gemini indisponível ou em cooldown');
+        return;
+      }
+
+      const profile = GEMINI_LIVE_PROFILES[profileIndex];
+      activeProfile = profile;
+      activeReady = false;
+
+      const upstreamWs = new WebSocket(upstreamBaseUrl);
+      activeWs = upstreamWs;
+      let setupDoneForThisConn = false;
+      let handedOff = false;
+
+      const handleFailure = (reasonDesc, isQuota = false) => {
+        if (handedOff || clientClosed) return;
+        handedOff = true;
+        if (isQuota) {
+          aiRouter.markGeminiCooldown(60000, reasonDesc);
+          enterFallbackMode(reasonDesc);
+          return;
+        }
+        if (profileIndex + 1 < GEMINI_LIVE_PROFILES.length) {
+          connectGemini(profileIndex + 1);
+        } else {
+          aiRouter.markGeminiCooldown(60000, reasonDesc);
+          enterFallbackMode(reasonDesc);
+        }
+      };
+
+      upstreamWs.on('open', () => {
+        if (clientClosed || activeWs !== upstreamWs) {
+          upstreamWs.close();
+          return;
+        }
+        upstreamWs.send(JSON.stringify(buildGeminiSetupMessage(profile, buildFullSystemPrompt())));
+      });
+
+      upstreamWs.on('message', async (rawData) => {
+        if (activeWs !== upstreamWs) return;
+        const text =
+          typeof rawData === 'string'
+            ? rawData
+            : Buffer.isBuffer(rawData)
+              ? rawData.toString('utf8')
+              : String(rawData);
+
+        let msg;
+        try {
+          msg = JSON.parse(text);
+        } catch {
+          return;
+        }
+
+        if (msg.setupComplete) {
+          setupDoneForThisConn = true;
+          activeReady = true;
+          console.log(`[Núcleo] Sessão ativa via ${profile.id}`);
+          while (pendingMessages.length > 0) {
+            upstreamWs.send(adaptOutgoingPayload(pendingMessages.shift(), profile));
+          }
+          if (!clientNotifiedSetup) {
+            clientNotifiedSetup = true;
+            sendToClient(msg);
+          }
+          return;
+        }
+
+        if (msg.serverContent) {
+          if (msg.serverContent.inputTranscription?.text) {
+            currentInputBuffer += msg.serverContent.inputTranscription.text;
+          }
+          if (msg.serverContent.outputTranscription?.text) {
+            currentOutputBuffer += msg.serverContent.outputTranscription.text;
+          }
+          if (msg.serverContent.turnComplete || msg.serverContent.interrupted) {
+            pushHistory('user', currentInputBuffer);
+            pushHistory('assistant', currentOutputBuffer);
+            currentInputBuffer = '';
+            currentOutputBuffer = '';
+          }
+        }
+
+        if (msg.toolCall?.functionCalls?.length) {
+          const functionResponses = [];
+          for (const call of msg.toolCall.functionCalls) {
+            if (call.name === 'pesquisar_web' || call.name === 'ler_pagina_web') {
+              sendToClient({ jarvisStatus: 'searching' });
+            }
+            let result;
+            try {
+              result = await executeSystemTool(call.name, call.args || {}, conversationHistory);
+            } catch (err) {
+              result = { success: false, error: err.message };
+            }
+
+            functionResponses.push({
+              id: call.id,
+              name: call.name,
+              response: { output: result }
+            });
+
+            sendToClient({
+              jarvisAction: {
+                id: call.id,
+                tool: call.name,
+                args: call.args || {},
+                result,
+                timestamp: getBrasiliaNow().isoSaoPaulo
+              }
+            });
+          }
+
+          if (upstreamWs.readyState === WebSocket.OPEN) {
+            upstreamWs.send(JSON.stringify({ toolResponse: { functionResponses } }));
+          }
+          return;
+        }
+
+        sendToClient(msg);
+      });
+
+      upstreamWs.on('close', (code, reason) => {
+        if (activeWs !== upstreamWs || handedOff || clientClosed) return;
+        const reasonStr = reason ? reason.toString() : '';
+        if (!setupDoneForThisConn || (code !== 1000 && code !== 1005)) {
+          const isQuota = /429|quota|resource_exhausted|rate/i.test(reasonStr);
+          console.error(`[Núcleo] Conexão primária encerrada (${code}): ${reasonStr}`);
+          handleFailure(`close ${code} ${reasonStr}`, isQuota);
+          return;
+        }
+        sendToClient({ jarvisStatus: 'disconnected', code, reason: reasonStr });
+        if (clientWs.readyState === WebSocket.OPEN) clientWs.close();
+      });
+
+      upstreamWs.on('error', (err) => {
+        if (activeWs !== upstreamWs || handedOff || clientClosed) return;
+        const isQuota = /429|quota|resource_exhausted/i.test(err.message);
+        console.error(`[Núcleo] Erro na conexão primária: ${err.message}`);
+        handleFailure(err.message, isQuota);
+      });
+    };
+
+    connectGemini(0);
+
+    const telemetryInterval = setInterval(async () => {
+      if (clientClosed || clientWs.readyState !== WebSocket.OPEN) return;
+      try {
+        sendToClient({ jarvisTelemetry: await hardware.getSnapshot() });
+      } catch {
+        // ignore telemetry error
+      }
+    }, 1800);
+
+    clientWs.on('message', (data) => {
+      const payload = typeof data === 'string' ? data : data.toString('utf8');
+      if (fallbackMode) {
+        try {
+          const parsed = JSON.parse(payload);
+          if (parsed.realtimeInput?.audio?.data) {
+            handleFallbackAudioChunk(parsed.realtimeInput.audio.data);
+          }
+        } catch {
+          // ignore malformed chunk
+        }
+        return;
+      }
+
+      if (activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
+        activeWs.send(adaptOutgoingPayload(payload, activeProfile));
+      } else {
+        pendingMessages.push(payload);
+      }
+    });
+
+    clientWs.on('close', () => {
+      clientClosed = true;
+      clearInterval(telemetryInterval);
+      pushHistory('user', currentInputBuffer);
+      pushHistory('assistant', currentOutputBuffer);
+      currentInputBuffer = '';
+      currentOutputBuffer = '';
+      activeSessions.delete(injectUploadContext);
+      if (activeWs && (activeWs.readyState === WebSocket.OPEN || activeWs.readyState === WebSocket.CONNECTING)) {
+        activeWs.close();
+      }
+    });
+  });
+}

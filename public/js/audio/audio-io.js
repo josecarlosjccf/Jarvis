@@ -1,0 +1,260 @@
+export function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToInt16Array(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Int16Array(bytes.buffer);
+}
+
+export class AudioIO {
+  constructor({ onMicChunk, onSpeakingStateChange }) {
+    this.onMicChunk = onMicChunk;
+    this.onSpeakingStateChange = onSpeakingStateChange;
+
+    this.micStream = null;
+    this.captureCtx = null;
+    this.micAnalyser = null;
+    this.workletNode = null;
+
+    this.playbackCtx = null;
+    this.analyserNode = null;
+    this.nextPlayTime = 0;
+    this.activeSources = new Set();
+
+    this.micLevel = 0;
+    this.isFallbackSpeaking = false;
+    this.selectedTtsVoice = null;
+    this.freqScratch = new Uint8Array(64);
+
+    if ('speechSynthesis' in window) {
+      this.#selectPreferredPtBrVoice();
+      window.speechSynthesis.onvoiceschanged = () => this.#selectPreferredPtBrVoice();
+    }
+  }
+
+  #selectPreferredPtBrVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+    const ptVoices = voices.filter((v) => /pt[-_]BR/i.test(v.lang));
+    const preferred = ptVoices.find((v) =>
+      /antonio|daniel|felipe|ricardo|thiago|male|homem/i.test(v.name)
+    );
+    this.selectedTtsVoice = preferred || ptVoices[0] || null;
+    return this.selectedTtsVoice;
+  }
+
+  ensurePlaybackContext() {
+    if (!this.playbackCtx) {
+      this.playbackCtx = new (window.AudioContext || window.webkitAudioContext)({
+        sampleRate: 24000
+      });
+      this.analyserNode = this.playbackCtx.createAnalyser();
+      this.analyserNode.fftSize = 128;
+      this.analyserNode.smoothingTimeConstant = 0.72;
+      this.analyserNode.connect(this.playbackCtx.destination);
+    }
+    if (this.playbackCtx.state === 'suspended') {
+      this.playbackCtx.resume();
+    }
+  }
+
+  async startCapture() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error(
+        'Microfone indisponível neste endereço. No PC, acesse via http://localhost:3000'
+      );
+    }
+
+    this.ensurePlaybackContext();
+    this.micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1
+      }
+    });
+
+    this.captureCtx = new (window.AudioContext || window.webkitAudioContext)();
+    await this.captureCtx.audioWorklet.addModule('/js/audio/pcm-capture-worklet.js');
+
+    const source = this.captureCtx.createMediaStreamSource(this.micStream);
+    this.micAnalyser = this.captureCtx.createAnalyser();
+    this.micAnalyser.fftSize = 128;
+    this.micAnalyser.smoothingTimeConstant = 0.72;
+
+    this.workletNode = new AudioWorkletNode(this.captureCtx, 'pcm-capture-processor');
+    this.workletNode.port.onmessage = (event) => {
+      const { pcmBuffer, rms } = event.data;
+      this.micLevel = Math.min(1, rms * 6.0);
+      if (this.onMicChunk) {
+        this.onMicChunk(pcmBuffer);
+      }
+    };
+
+    source.connect(this.micAnalyser);
+    source.connect(this.workletNode);
+  }
+
+  stopCapture() {
+    this.micLevel = 0;
+    this.micAnalyser = null;
+    this.stopAllPlayback();
+
+    if (this.workletNode) {
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
+    if (this.captureCtx) {
+      this.captureCtx.close();
+      this.captureCtx = null;
+    }
+    if (this.micStream) {
+      this.micStream.getTracks().forEach((t) => t.stop());
+      this.micStream = null;
+    }
+  }
+
+  playPcm24kChunk(base64Data) {
+    this.ensurePlaybackContext();
+    const int16 = base64ToInt16Array(base64Data);
+    const float32 = new Float32Array(int16.length);
+    for (let i = 0; i < int16.length; i++) {
+      float32[i] = int16[i] / 32768;
+    }
+
+    const audioBuffer = this.playbackCtx.createBuffer(1, float32.length, 24000);
+    audioBuffer.getChannelData(0).set(float32);
+
+    const source = this.playbackCtx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(this.analyserNode);
+
+    const now = this.playbackCtx.currentTime;
+    if (this.nextPlayTime < now) {
+      this.nextPlayTime = now + 0.004;
+    }
+    source.start(this.nextPlayTime);
+    this.nextPlayTime += audioBuffer.duration;
+
+    this.activeSources.add(source);
+    if (this.onSpeakingStateChange) this.onSpeakingStateChange(true);
+
+    source.onended = () => {
+      this.activeSources.delete(source);
+      if (this.activeSources.size === 0 && this.onSpeakingStateChange) {
+        this.onSpeakingStateChange(false);
+      }
+    };
+  }
+
+  speakWithUnifiedTts(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'pt-BR';
+    utterance.pitch = 0.92;
+    utterance.rate = 1.04;
+    if (!this.selectedTtsVoice) this.#selectPreferredPtBrVoice();
+    if (this.selectedTtsVoice) utterance.voice = this.selectedTtsVoice;
+
+    utterance.onstart = () => {
+      this.isFallbackSpeaking = true;
+      if (this.onSpeakingStateChange) this.onSpeakingStateChange(true);
+    };
+
+    utterance.onend = () => {
+      this.isFallbackSpeaking = false;
+      if (this.onSpeakingStateChange) this.onSpeakingStateChange(false);
+    };
+
+    utterance.onerror = () => {
+      this.isFallbackSpeaking = false;
+      if (this.onSpeakingStateChange) this.onSpeakingStateChange(false);
+    };
+
+    window.speechSynthesis.speak(utterance);
+  }
+
+  stopAllPlayback() {
+    for (const src of this.activeSources) {
+      try {
+        src.stop();
+      } catch {
+        // ignore already stopped
+      }
+    }
+    this.activeSources.clear();
+    this.nextPlayTime = this.playbackCtx ? this.playbackCtx.currentTime : 0;
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    this.isFallbackSpeaking = false;
+  }
+
+  getOutputEnergy() {
+    if (this.analyserNode && this.activeSources.size > 0) {
+      this.analyserNode.getByteFrequencyData(this.freqScratch);
+      let sum = 0;
+      for (let i = 0; i < this.freqScratch.length; i++) sum += this.freqScratch[i];
+      return Math.min(1, sum / (this.freqScratch.length * 120));
+    }
+    if (this.isFallbackSpeaking) {
+      return 0.4 + Math.abs(Math.sin(performance.now() * 0.011)) * 0.35;
+    }
+    return 0;
+  }
+
+  /**
+   * Returns normalized [0..1] frequency bins for the active audio direction
+   * (J.A.R.V.I.S. output if speaking, otherwise user microphone if capturing).
+   */
+  getActiveSpectrum(binCount = 36) {
+    const out = new Float32Array(binCount);
+
+    if (this.analyserNode && this.activeSources.size > 0) {
+      this.analyserNode.getByteFrequencyData(this.freqScratch);
+      for (let i = 0; i < binCount; i++) {
+        out[i] = (this.freqScratch[i] || 0) / 255;
+      }
+      return out;
+    }
+
+    if (this.isFallbackSpeaking) {
+      const t = performance.now() * 0.008;
+      for (let i = 0; i < binCount; i++) {
+        const env = Math.sin((i / binCount) * Math.PI);
+        out[i] = env * (0.28 + 0.38 * Math.abs(Math.sin(t + i * 0.42)));
+      }
+      return out;
+    }
+
+    if (this.micAnalyser) {
+      this.micAnalyser.getByteFrequencyData(this.freqScratch);
+      for (let i = 0; i < binCount; i++) {
+        out[i] = (this.freqScratch[i] || 0) / 255;
+      }
+      return out;
+    }
+
+    return out;
+  }
+
+  isOutputActive() {
+    return this.activeSources.size > 0 || this.isFallbackSpeaking;
+  }
+}

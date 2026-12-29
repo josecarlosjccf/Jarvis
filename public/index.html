@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. — Interface Neural</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/main.css" />
+</head>
+<body>
+  <div class="hud-bg">
+    <div class="hud-grid"></div>
+    <div class="hud-scanline"></div>
+    <div class="hud-ambient" id="hudAmbient"></div>
+    <div class="hud-vignette"></div>
+  </div>
+
+  <!-- Liquid Glass Topbar -->
+  <header class="topbar">
+    <div class="brand-area">
+      <div class="brand">
+        <span class="brand-dot" id="connDot"></span>
+        <div>
+          <h1>J.A.R.V.I.S.</h1>
+          <span class="subtitle">NÚCLEO DE INTELIGÊNCIA PESSOAL</span>
+        </div>
+      </div>
+
+      <div class="hw-telemetry liquid-glass" id="hwTelemetry" title="Telemetria de Hardware em Tempo Real">
+        <div class="hw-metric">
+          <span class="hw-label">CPU</span>
+          <div class="hw-bar"><div class="hw-fill" id="cpuBar"></div></div>
+          <span class="hw-val" id="cpuVal">--%</span>
+        </div>
+        <div class="hw-metric">
+          <span class="hw-label">GPU</span>
+          <div class="hw-bar"><div class="hw-fill" id="gpuBar"></div></div>
+          <span class="hw-val" id="gpuVal">--%</span>
+        </div>
+        <div class="hw-metric">
+          <span class="hw-label">RAM</span>
+          <div class="hw-bar"><div class="hw-fill" id="ramBar"></div></div>
+          <span class="hw-val" id="ramVal">--%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="hud-clock liquid-glass" id="hudClock" title="Horário sincronizado (Brasília, UTC-3)">
+        <span class="clock-time" id="clockTime">--:--:--</span>
+        <span class="clock-tz">BRT • ONLINE</span>
+      </div>
+      <div class="status-pill liquid-glass" id="statusPill" data-state="standby">
+        <span class="status-indicator"></span>
+        <span id="statusText">PRONTO</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 2-Column Layout: Left Balanced Core Stage + Permanent Right Workspace -->
+  <main class="hud-layout">
+    <section class="core-stage">
+      <div class="hud-corners" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <!-- 3D Liquid Glass Core Sphere + 3D Orbital Rings -->
+      <div class="reactor-wrapper" id="reactorWrapper" data-state="standby">
+        <canvas id="coreCanvas" width="560" height="560"></canvas>
+
+        <div class="holo-rings" aria-hidden="true">
+          <span class="holo-ring ring-1"></span>
+          <span class="holo-ring ring-2"></span>
+          <span class="holo-ring ring-3"></span>
+        </div>
+
+        <div class="reactor-label liquid-glass">
+          <span id="reactorStateLabel">PRONTO</span>
+        </div>
+      </div>
+
+      <!-- Bidirectional Audio Waves -->
+      <div class="wave-stage">
+        <canvas id="waveCanvas" width="640" height="76"></canvas>
+      </div>
+
+      <!-- Real-Time Subtitles -->
+      <div class="subtitle-stage liquid-glass" id="transcriptBox" aria-live="polite">
+        <div class="subtitle-line user-line" id="userTranscriptLine" hidden>
+          <span class="tag">VOCÊ</span>
+          <span class="text" id="userTranscriptText"></span>
+        </div>
+        <div class="subtitle-line jarvis-line" id="jarvisTranscriptLine" hidden>
+          <span class="tag">J.A.R.V.I.S.</span>
+          <span class="text" id="jarvisTranscriptText"></span>
+        </div>
+      </div>
+
+      <!-- Liquid Glass Voice Control -->
+      <div class="controls-area">
+        <button id="micBtn" class="mic-btn liquid-glass" type="button">
+          <svg class="mic-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" y1="19" x2="12" y2="23" />
+            <line x1="8" y1="23" x2="16" y2="23" />
+          </svg>
+          <span id="micBtnLabel">INICIAR CONVERSA</span>
+        </button>
+        <p class="mic-hint" id="micHint">Toque para falar com o J.A.R.V.I.S.</p>
+      </div>
+    </section>
+
+    <!-- Permanently Visible Right-Side Workspace Panel -->
+    <aside class="side-panel liquid-glass-panel" id="sidePanel">
+      <!-- File Upload & Multimodal Analysis Card -->
+      <div class="panel-card upload-card liquid-glass">
+        <div class="card-header">
+          <h3>ANÁLISE DE ARQUIVOS</h3>
+          <span class="quota-text" id="uploadQuotaText">0/5 • 0.0 / 20 MB</span>
+        </div>
+
+        <div class="quota-bar-track">
+          <div class="quota-bar-fill" id="uploadQuotaBar"></div>
+        </div>
+
+        <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Anexar arquivos para análise">
+          <input
+            type="file"
+            id="fileInput"
+            multiple
+            accept="image/*,.pdf,.csv,.docx"
+            hidden
+          />
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="drop-title">Clique ou arraste arquivos aqui</span>
+          <span class="drop-sub">Imagens, PDF, CSV ou DOCX (máx. 5 arquivos / 20 MB)</span>
+        </div>
+
+        <div class="upload-alert" id="uploadAlert" hidden></div>
+
+        <div class="upload-chips" id="uploadChips"></div>
+
+        <div class="upload-actions" id="uploadActions" hidden>
+          <input
+            type="text"
+            id="uploadPromptInput"
+            class="upload-prompt-input"
+            placeholder="Pergunta opcional (ex: resuma os dados)..."
+          />
+          <button id="analyzeBtn" class="analyze-btn" type="button">
+            Enviar para Análise
+          </button>
+        </div>
+
+        <div class="analysis-result" id="analysisResult" hidden></div>
+      </div>
+
+      <!-- Local Network (Wi-Fi) Card -->
+      <div class="panel-card network-card liquid-glass">
+        <div class="card-header">
+          <h3>REDE LOCAL (WI-FI)</h3>
+          <span class="badge-live">ONLINE</span>
+        </div>
+        <div class="network-url-row">
+          <a id="networkUrlLink" href="#" target="_blank" rel="noopener">Carregando...</a>
+          <button id="copyUrlBtn" class="mini-btn" type="button">Copiar</button>
+        </div>
+        <div class="workspace-path" id="workspacePathText"></div>
+      </div>
+
+      <!-- JARVIS_Workspace Files Card -->
+      <div class="panel-card files-card liquid-glass">
+        <div class="card-header">
+          <h3>JARVIS_WORKSPACE</h3>
+          <button id="refreshFilesBtn" class="mini-btn" type="button">Atualizar</button>
+        </div>
+        <ul class="files-list" id="filesList">
+          <li class="empty-state">Pasta vazia.</li>
+        </ul>
+      </div>
+
+      <!-- Recent Actions History Card -->
+      <div class="panel-card history-card liquid-glass">
+        <div class="card-header">
+          <h3>HISTÓRICO DE AÇÕES</h3>
+          <span class="count-badge" id="historyCount">0</span>
+        </div>
+        <ul class="history-list" id="historyList">
+          <li class="empty-state">Nenhuma ação executada ainda.</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

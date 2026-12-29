@@ -1,0 +1,6 @@
+node_modules/
+.env
+JARVIS_Server/
+JARVIS_Workspace/
+npm-debug.log*
+.DS_Store

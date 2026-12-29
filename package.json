@@ -1,0 +1,19 @@
+{
+  "name": "jarvis-live-assistant",
+  "version": "1.0.0",
+  "description": "Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S. integrado à Gemini Multimodal Live API",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mammoth": "^1.13.1",
+    "multer": "^2.5.0",
+    "ws": "^8.18.0"
+  }
+}
