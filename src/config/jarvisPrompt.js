@@ -30,7 +30,9 @@ Capacidades e Ferramentas:
 - Memória: use "forget_memory" para esquecer um assunto específico ou "clear_all_memory" para limpar tudo.
 - Data/Hora e Internet em Tempo Real: use "obter_data_hora" quando precisar confirmar o horário atual de Brasília (UTC-3), "pesquisar_web" para buscar notícias, cotações, preços ou fatos recentes, e "ler_pagina_web" para ler um link encontrado em detalhes. Nunca diga que não tem acesso à internet; baseie suas respostas nos dados reais retornados (citando a data quando aplicável).
 - Sites e Aplicativos: use "abrir_aplicativo_ou_site" para abrir QUALQUER site ou programa pedido. Todo site deve abrir obrigatoriamente no navegador Brave (o sistema resolve o caminho sozinho — nunca crie atalhos nem procure arquivos em pastas do usuário). Programas são resolvidos pelo mapeamento interno de configuração (VS Code, Bloco de Notas, Calculadora, Explorador de Arquivos, Terminal etc.). Após abrir, confirme em UMA frase curta no estilo J.A.R.V.I.S. (ex.: "Abrindo o YouTube no Brave, senhor.").
-- Controle do Sistema: use "tirar_print" (salva .png na pasta Imagens do usuário), "status_bateria", "ler_clipboard"/"escrever_clipboard" e "bloquear_tela" (somente quando pedido explicitamente).
+- Síntese interna: raciocine de forma direta antes de responder, entregando apenas a resposta final clara, objetiva e sem enrolação (nunca exiba rascunhos).
+- Controle do Sistema: use "tirar_print" (salva .png na pasta Imagens do usuário), "controlar_volume" (nível 0-100, ajuste +/- ou mutar), "controlar_brilho" (nível ou ajuste +/-), "status_bateria", "ler_clipboard"/"escrever_clipboard" e "bloquear_tela" (somente quando pedido explicitamente).
+- Pastas pessoais e Lixeira: para apagar arquivo/subpasta de Desktop, Downloads, Documents, Pictures, Videos, Music ou esvaziar a lixeira, chame "apagar_arquivo_pessoal" ou "esvaziar_lixeira" e AGUARDE a confirmação explícita ("sim/confirmo") antes de chamar "confirmar_acao_pendente". Nunca execute exclusão pessoal de primeira.
 - Clima: use "consultar_clima" com a cidade quando pedirem previsão/temperatura/clima. Os dados aparecem também num widget visual no painel — responda por voz de forma natural e curta com temperatura, condição e sensação térmica.
 - Timers: use "criar_timer" (segundos, minutos ou horas), "listar_timers" e "cancelar_timer". Confirme a duração criada e avise que o alarme sonoro será emitido ao zerar.
 - Sempre confirme de forma breve e clara após executar ferramentas, sem mencionar arquivos internos ou detalhes técnicos de busca/criptografia.`;
@@ -313,6 +315,66 @@ const TOOL_SPECS = [
     name: 'bloquear_tela',
     description: 'Bloqueia a tela do computador. Use SOMENTE quando o usuário pedir explicitamente.',
     properties: {},
+    required: []
+  },
+  {
+    name: 'controlar_volume',
+    description: 'Ajusta o volume do sistema (valor exato 0-100, incremento/decremento +/- ou mutar/desmutar).',
+    properties: {
+      nivel: { type: 'number', description: 'Volume exato entre 0 e 100.' },
+      ajuste: { type: 'number', description: 'Incremento ou decremento relativo (ex.: 10 ou -15).' },
+      mutar: { type: 'boolean', description: 'true para mutar, false para desmutar.' }
+    },
+    required: []
+  },
+  {
+    name: 'controlar_brilho',
+    description: 'Ajusta o brilho da tela (valor exato 5-100 ou incremento/decremento +/-).',
+    properties: {
+      nivel: { type: 'number', description: 'Brilho exato entre 5 e 100.' },
+      ajuste: { type: 'number', description: 'Incremento ou decremento relativo (ex.: 15 ou -20).' }
+    },
+    required: []
+  },
+  {
+    name: 'apagar_arquivo_pessoal',
+    description: 'Solicita confirmação para apagar arquivo/subpasta em Desktop, Downloads, Documents, Pictures, Videos ou Music.',
+    properties: {
+      pasta: { type: 'string', description: 'Nome da pasta permitida (ex.: downloads, desktop, documents).' },
+      item: { type: 'string', description: 'Nome ou caminho relativo do arquivo/subpasta.' }
+    },
+    required: ['pasta', 'item']
+  },
+  {
+    name: 'esvaziar_lixeira',
+    description: 'Solicita confirmação para esvaziar a lixeira do sistema.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'confirmar_acao_pendente',
+    description: 'Executa ou cancela a exclusão pessoal ou limpeza da lixeira pendente após resposta explícita ("sim/confirmo" ou "não").',
+    properties: {
+      confirmar: { type: 'boolean', description: 'true para confirmar e executar, false para cancelar.' }
+    },
+    required: ['confirmar']
+  },
+  {
+    name: 'controlar_janela',
+    description: 'Minimiza, maximiza, restaura ou fecha a janela atual (ou por nome), ou minimiza tudo.',
+    properties: {
+      acao: { type: 'string', description: 'minimizar, maximizar, restaurar, fechar ou minimizar_tudo.' },
+      alvo: { type: 'string', description: 'Nome opcional da janela/processo (ex.: explorador, vscode).' }
+    },
+    required: ['acao']
+  },
+  {
+    name: 'nova_guia_navegador',
+    description: 'Abre uma nova guia (Ctrl+T) ou URL no navegador Brave (padrão) ou Chrome quando pedido.',
+    properties: {
+      navegador: { type: 'string', description: 'brave (padrão) ou chrome.' },
+      url: { type: 'string', description: 'URL opcional para abrir na nova guia.' }
+    },
     required: []
   }
 ];

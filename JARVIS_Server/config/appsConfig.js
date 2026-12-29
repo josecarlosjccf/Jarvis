@@ -184,3 +184,56 @@ export function listKnownTargets() {
     apps: Object.values(APPS).flatMap((a) => a.aliases)
   };
 }
+
+/**
+ * Mapa case-insensitive de apelidos para busca precisa de janelas abertas (Win & Linux).
+ */
+export const WINDOW_ALIASES = [
+  { aliases: ['explorador', 'gerenciador de arquivos', 'pastas', 'arquivos', 'explorer'], procs: ['explorer', 'nautilus', 'dolphin', 'thunar', 'nemo', 'pcmanfm'] },
+  { aliases: ['bloco de notas', 'notas', 'notepad', 'editor de texto', 'texto'], procs: ['notepad', 'gedit', 'gnome-text-editor', 'kate', 'mousepad', 'xed'] },
+  { aliases: ['calculadora', 'calc'], procs: ['calculatorapp', 'calc', 'gnome-calculator', 'kcalc'] },
+  { aliases: ['configuracoes', 'configurações', 'ajustes', 'settings'], procs: ['systemsettings', 'gnome-control-center'] },
+  { aliases: ['gerenciador de tarefas', 'tarefas', 'monitor', 'taskmgr'], procs: ['taskmgr', 'gnome-system-monitor', 'ksysguard', 'htop'] },
+  { aliases: ['edge', 'navegador edge'], procs: ['msedge'] },
+  { aliases: ['paint', 'desenho', 'pintura'], procs: ['mspaint', 'gimp', 'kolourpaint', 'mypaint'] },
+  { aliases: ['relogio', 'relógio', 'alarme', 'clock'], procs: ['time', 'windowsclock', 'gnome-clocks'] },
+  { aliases: ['terminal', 'cmd', 'prompt', 'powershell', 'console'], procs: ['windowsterminal', 'cmd', 'powershell', 'pwsh', 'gnome-terminal', 'konsole', 'xfce4-terminal', 'kitty', 'alacritty'], isShell: true },
+  { aliases: ['chrome', 'google chrome', 'google-chrome'], procs: ['chrome', 'google-chrome', 'chromium'] },
+  { aliases: ['brave', 'navegador brave', 'brave-browser'], procs: ['brave', 'brave-browser'] },
+  { aliases: ['firefox'], procs: ['firefox'] },
+  { aliases: ['vscode', 'vs code', 'code', 'visual studio code'], procs: ['code', 'codium'] },
+  { aliases: ['discord'], procs: ['discord'] },
+  { aliases: ['spotify'], procs: ['spotify'] },
+  { aliases: ['whatsapp'], procs: ['whatsapp'] },
+  { aliases: ['telegram'], procs: ['telegram', 'telegram-desktop'] },
+  { aliases: ['word'], procs: ['winword'] },
+  { aliases: ['excel'], procs: ['excel'] },
+  { aliases: ['powerpoint'], procs: ['powerpnt'] },
+  { aliases: ['obs'], procs: ['obs64', 'obs'] },
+  { aliases: ['steam'], procs: ['steam'] },
+  { aliases: ['vlc'], procs: ['vlc'] },
+  { aliases: ['notion'], procs: ['notion'] },
+  { aliases: ['antigravity'], procs: ['antigravity'] }
+];
+
+export function resolveWindowCandidates(rawTarget) {
+  const q = normalizeKey(rawTarget);
+  if (!q) return { query: '', procs: [], wantsShell: false };
+  const group = WINDOW_ALIASES.find(
+    (g) => g.aliases.some((a) => normalizeKey(a) === q || q.includes(normalizeKey(a))) || g.procs.some((p) => p === q)
+  );
+  if (group) {
+    return {
+      query: q,
+      procs: group.procs,
+      aliases: group.aliases.map(normalizeKey),
+      wantsShell: Boolean(group.isShell)
+    };
+  }
+  return {
+    query: q,
+    procs: [q],
+    aliases: [q],
+    wantsShell: /\b(cmd|prompt|powershell|pwsh|conhost|terminal|windowsterminal|bash|zsh|konsole)\b/i.test(q)
+  };
+}

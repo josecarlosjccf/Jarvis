@@ -35,6 +35,9 @@ export class AudioIO {
     this.micLevel = 0;
     this.isFallbackSpeaking = false;
     this.selectedTtsVoice = null;
+    this.ttsRate = 1.04;
+    this.ttsVolume = 1.0;
+    this.ttsVoiceUri = '';
     this.freqScratch = new Uint8Array(64);
 
     if ('speechSynthesis' in window) {
@@ -48,11 +51,38 @@ export class AudioIO {
     const voices = window.speechSynthesis.getVoices();
     if (!voices.length) return null;
     const ptVoices = voices.filter((v) => /pt[-_]BR/i.test(v.lang));
+    if (this.ttsVoiceUri) {
+      const chosen = ptVoices.find((v) => v.voiceURI === this.ttsVoiceUri);
+      if (chosen) {
+        this.selectedTtsVoice = chosen;
+        return chosen;
+      }
+    }
+    if (this.selectedTtsVoice) return this.selectedTtsVoice;
     const preferred = ptVoices.find((v) =>
       /antonio|daniel|felipe|ricardo|thiago|male|homem/i.test(v.name)
     );
     this.selectedTtsVoice = preferred || ptVoices[0] || null;
     return this.selectedTtsVoice;
+  }
+
+  getPtBrVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    return window.speechSynthesis.getVoices().filter((v) => /pt[-_]BR/i.test(v.lang));
+  }
+
+  setVoiceConfig({ voiceURI, rate, volume } = {}) {
+    if (typeof voiceURI === 'string') {
+      this.ttsVoiceUri = voiceURI;
+      this.selectedTtsVoice = null;
+      this.#selectPreferredPtBrVoice();
+    }
+    if (Number.isFinite(Number(rate))) {
+      this.ttsRate = Math.max(0.8, Math.min(1.5, Number(rate)));
+    }
+    if (Number.isFinite(Number(volume))) {
+      this.ttsVolume = Math.max(0, Math.min(1, Number(volume)));
+    }
   }
 
   ensurePlaybackContext() {
@@ -173,7 +203,8 @@ export class AudioIO {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'pt-BR';
     utterance.pitch = 0.92;
-    utterance.rate = 1.04;
+    utterance.rate = this.ttsRate;
+    utterance.volume = this.ttsVolume;
     if (!this.selectedTtsVoice) this.#selectPreferredPtBrVoice();
     if (this.selectedTtsVoice) utterance.voice = this.selectedTtsVoice;
 

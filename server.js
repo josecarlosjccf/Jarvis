@@ -39,16 +39,20 @@ const aiRouter = new AiRouterService({
 /* ---------- MVC: Models ---------- */
 const systemModel = new SystemControlModel();
 const weatherModel = new WeatherModel({ defaultCity: ENV.JARVIS_WEATHER_CITY });
-const timerModel = new TimerModel({ serverDir: ENV.SERVER_DIR });
+const timerModel = new TimerModel();
 const documentModel = new DocumentModel({ workspaceModel: workspace });
 
 /* ---------- Session Hub (WebSocket broadcast + upload injectors) ---------- */
 const hub = createSessionHub();
 
 /* ---------- MVC: Controllers ---------- */
-const systemController = createSystemController({ systemModel });
+const systemController = createSystemController({
+  systemModel,
+  workspaceDir: ENV.WORKSPACE_DIR,
+  serverDir: ENV.SERVER_DIR
+});
 const weatherController = createWeatherController({ weatherModel, hub });
-const timerController = createTimerController({ timerModel, hub });
+const timerController = createTimerController({ timerModel, hub, systemModel });
 const documentController = createDocumentController({ documentModel });
 
 const executeSystemTool = createToolExecutor({

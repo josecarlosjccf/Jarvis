@@ -83,7 +83,7 @@ export class AiRouterService {
       try {
         const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${this.groqApiKey}` },
+          headers: { Authorization: `Bearer ${this.groqApiKey}`, Connection: 'keep-alive' },
           body: form,
           signal: AbortSignal.timeout(10000)
         });
@@ -125,7 +125,8 @@ export class AiRouterService {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        Connection: 'keep-alive'
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(12000)

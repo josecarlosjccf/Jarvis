@@ -6,7 +6,8 @@ import { promisify } from 'node:util';
 import {
   resolveSiteUrl,
   resolveApp,
-  looksLikeUrl
+  looksLikeUrl,
+  resolveWindowCandidates
 } from '../../JARVIS_Server/config/appsConfig.js';
 
 const execFileAsync = promisify(execFile);
@@ -158,18 +159,37 @@ async function linuxScreenshot(outPath) {
 /* ------------------------------------------------------------------ */
 
 async function winBattery() {
-  const r = await runPs(
-    "try { $b = Get-CimInstance Win32_Battery -ErrorAction Stop; if (-not $b) { 'NO_BATTERY' } else { \"$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)\" } } catch { 'NO_BATTERY' }",
-    8000
-  );
+  const script = `
+Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
+$lineStatus = $null
+try { $lineStatus = [System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus.ToString() } catch {}
+try {
+  $b = Get-CimInstance Win32_Battery -ErrorAction Stop | Select-Object -First 1
+  if (-not $b) { 'NO_BATTERY' } else { "$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)|$lineStatus" }
+} catch { 'NO_BATTERY' }
+`;
+  const r = await runPs(script, 8000);
   const line = r.stdout.trim().split(/\r?\n/).pop() || '';
   if (line === 'NO_BATTERY' || !line.includes('|')) return null;
-  const [pctStr, statusStr] = line.split('|');
-  const pct = parseInt(pctStr, 10);
+  const [pctStr, statusStr, lineStatus = ''] = line.split('|');
+  const percent = parseInt(pctStr, 10);
   const status = parseInt(statusStr, 10);
-  const plugged = status === 2;
-  if (!Number.isFinite(pct)) return null;
-  return { percent: pct, plugged, charging: plugged && pct < 100 };
+  if (!Number.isFinite(percent)) return null;
+
+  const acOnline = /Online/i.test(lineStatus)
+    ? true
+    : /Offline/i.test(lineStatus)
+      ? false
+      : status === 2 || status === 6 || status === 7 || status === 8 || status === 9;
+
+  const isCharging = acOnline && status !== 3 && percent < 100;
+  return {
+    percent,
+    plugged: acOnline,
+    pluggedIn: acOnline,
+    charging: isCharging,
+    isCharging
+  };
 }
 
 async function linuxBattery() {
@@ -198,9 +218,10 @@ async function linuxBattery() {
       }
     }
     if (plugged === null) {
-      plugged = /charging|full|not charging/i.test(status);
+      plugged = /^(charging|full)$/i.test(status);
     }
-    return { percent, plugged, charging: /charging/i.test(status), status };
+    const isCharging = /^charging$/i.test(status);
+    return { percent, plugged, pluggedIn: plugged, charging: isCharging, isCharging, status };
   } catch {
     const upower = await findLinuxCmd(['upower']);
     if (upower) {
@@ -490,7 +511,572 @@ export class SystemControlModel {
     throw new Error(`Bloqueio de tela não suportado em ${this.platform}.`);
   }
 
+  /* ----------------------- Volume (absoluto / +/-) ----------------- */
+
+  async getVolume() {
+    if (IS_WIN) {
+      const script = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int f(); int g(); int h(); int i();
+  int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+  int j();
+  int GetMasterVolumeLevelScalar(out float pfLevel);
+  int k(); int l(); int m(); int n();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+  int GetMute(out bool pbMute);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { int Activate(ref Guid id, int clsCtx, int activationParams, out IAudioEndpointVolume aev); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+public class AudioVol {
+  static IAudioEndpointVolume Ep() {
+    var enumerator = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
+    IMMDevice dev = null;
+    enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
+    IAudioEndpointVolume aev = null;
+    var iid = typeof(IAudioEndpointVolume).GUID;
+    dev.Activate(ref iid, 23, 0, out aev);
+    return aev;
+  }
+  public static float Get() { float v; Ep().GetMasterVolumeLevelScalar(out v); return v; }
+  public static void Set(float v) { Ep().SetMasterVolumeLevelScalar(v, Guid.Empty); }
+  public static void Mute(bool m) { Ep().SetMute(m, Guid.Empty); }
+}
+"@ -ErrorAction SilentlyContinue
+[math]::Round([AudioVol]::Get() * 100)
+`;
+      const r = await runPs(script, 8000);
+      const val = parseInt(r.stdout.trim().split(/\r?\n/).pop(), 10);
+      if (Number.isFinite(val)) return Math.max(0, Math.min(100, val));
+      return null;
+    }
+    if (IS_LINUX) {
+      if (await linuxHas('wpctl')) {
+        const r = await run('wpctl', ['get-volume', '@DEFAULT_AUDIO_SINK@']);
+        const m = r.stdout.match(/([\d.]+)/);
+        if (m) return Math.round(parseFloat(m[1]) * 100);
+      }
+      if (await linuxHas('pactl')) {
+        const r = await run('pactl', ['get-sink-volume', '@DEFAULT_SINK@']);
+        const m = r.stdout.match(/(\d+)%/);
+        if (m) return parseInt(m[1], 10);
+      }
+      if (await linuxHas('amixer')) {
+        const r = await run('amixer', ['get', 'Master']);
+        const m = r.stdout.match(/\[(\d+)%\]/);
+        if (m) return parseInt(m[1], 10);
+      }
+    }
+    return null;
+  }
+
+  async setVolume(level) {
+    const clamped = Math.max(0, Math.min(100, Math.round(Number(level))));
+    if (!Number.isFinite(clamped)) throw new Error('Valor de volume inválido.');
+
+    if (IS_WIN) {
+      const scalar = (clamped / 100).toFixed(2);
+      const script = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int f(); int g(); int h(); int i();
+  int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+  int j();
+  int GetMasterVolumeLevelScalar(out float pfLevel);
+  int k(); int l(); int m(); int n();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+  int GetMute(out bool pbMute);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { int Activate(ref Guid id, int clsCtx, int activationParams, out IAudioEndpointVolume aev); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+public class AudioVol {
+  static IAudioEndpointVolume Ep() {
+    var enumerator = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
+    IMMDevice dev = null;
+    enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
+    IAudioEndpointVolume aev = null;
+    var iid = typeof(IAudioEndpointVolume).GUID;
+    dev.Activate(ref iid, 23, 0, out aev);
+    return aev;
+  }
+  public static void Set(float v) { Ep().SetMasterVolumeLevelScalar(v, Guid.Empty); }
+}
+"@ -ErrorAction SilentlyContinue
+[AudioVol]::Set(${scalar}f)
+'OK'
+`;
+      const r = await runPs(script, 8000);
+      if (r.stdout.includes('OK')) return { volume: clamped };
+      throw new Error('Falha ao ajustar o volume no Windows.');
+    }
+    if (IS_LINUX) {
+      if (await linuxHas('wpctl')) {
+        const r = await run('wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', `${clamped}%`]);
+        if (r.ok) return { volume: clamped, via: 'wpctl' };
+      }
+      if (await linuxHas('pactl')) {
+        const r = await run('pactl', ['set-sink-volume', '@DEFAULT_SINK@', `${clamped}%`]);
+        if (r.ok) return { volume: clamped, via: 'pactl' };
+      }
+      if (await linuxHas('amixer')) {
+        const r = await run('amixer', ['set', 'Master', `${clamped}%`]);
+        if (r.ok) return { volume: clamped, via: 'amixer' };
+      }
+      throw new Error('Nenhuma ferramenta de volume encontrada (wpctl, pactl ou amixer).');
+    }
+    throw new Error(`Volume não suportado em ${this.platform}.`);
+  }
+
+  async adjustVolume(delta) {
+    const current = await this.getVolume();
+    const base = current === null ? 50 : current;
+    return this.setVolume(base + Number(delta || 0));
+  }
+
+  async setMute(muted) {
+    const m = Boolean(muted);
+    if (IS_WIN) {
+      const script = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int f(); int g(); int h(); int i();
+  int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+  int j();
+  int GetMasterVolumeLevelScalar(out float pfLevel);
+  int k(); int l(); int m(); int n();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+  int GetMute(out bool pbMute);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { int Activate(ref Guid id, int clsCtx, int activationParams, out IAudioEndpointVolume aev); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+public class AudioVol {
+  static IAudioEndpointVolume Ep() {
+    var enumerator = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
+    IMMDevice dev = null;
+    enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
+    IAudioEndpointVolume aev = null;
+    var iid = typeof(IAudioEndpointVolume).GUID;
+    dev.Activate(ref iid, 23, 0, out aev);
+    return aev;
+  }
+  public static void Mute(bool m) { Ep().SetMute(m, Guid.Empty); }
+}
+"@ -ErrorAction SilentlyContinue
+[AudioVol]::Mute($${m})
+'OK'
+`;
+      const r = await runPs(script, 8000);
+      if (r.stdout.includes('OK')) return { muted: m };
+      throw new Error('Falha ao alterar o mudo no Windows.');
+    }
+    if (IS_LINUX) {
+      if (await linuxHas('wpctl')) {
+        await run('wpctl', ['set-mute', '@DEFAULT_AUDIO_SINK@', m ? '1' : '0']);
+        return { muted: m, via: 'wpctl' };
+      }
+      if (await linuxHas('pactl')) {
+        await run('pactl', ['set-sink-mute', '@DEFAULT_SINK@', m ? '1' : '0']);
+        return { muted: m, via: 'pactl' };
+      }
+      if (await linuxHas('amixer')) {
+        await run('amixer', ['set', 'Master', m ? 'mute' : 'unmute']);
+        return { muted: m, via: 'amixer' };
+      }
+    }
+    throw new Error(`Controle de mudo não suportado em ${this.platform}.`);
+  }
+
+  /* ----------------------- Brilho (absoluto / +/-) ----------------- */
+
+  async getBrightness() {
+    if (IS_WIN) {
+      const r = await runPs(
+        '(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentBrightness',
+        6000
+      );
+      const val = parseInt(r.stdout.trim(), 10);
+      return Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : null;
+    }
+    if (IS_LINUX) {
+      if (await linuxHas('brightnessctl')) {
+        const cur = await run('brightnessctl', ['get']);
+        const max = await run('brightnessctl', ['max']);
+        const c = parseFloat(cur.stdout.trim());
+        const m = parseFloat(max.stdout.trim());
+        if (Number.isFinite(c) && Number.isFinite(m) && m > 0) return Math.round((c / m) * 100);
+      }
+      if (await linuxHas('light')) {
+        const r = await run('light', ['-G']);
+        const val = parseFloat(r.stdout.trim());
+        if (Number.isFinite(val)) return Math.round(val);
+      }
+    }
+    return null;
+  }
+
+  async setBrightness(level) {
+    const clamped = Math.max(5, Math.min(100, Math.round(Number(level))));
+    if (!Number.isFinite(clamped)) throw new Error('Valor de brilho inválido.');
+
+    if (IS_WIN) {
+      const script = `$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{Timeout=1;Brightness=${clamped}} | Out-Null; 'OK'`;
+      const r = await runPs(script, 8000);
+      if (r.stdout.includes('OK')) return { brightness: clamped };
+      throw new Error('Este monitor não suporta controle de brilho por software.');
+    }
+    if (IS_LINUX) {
+      if (await linuxHas('brightnessctl')) {
+        const r = await run('brightnessctl', ['set', `${clamped}%`]);
+        if (r.ok) return { brightness: clamped, via: 'brightnessctl' };
+      }
+      if (await linuxHas('light')) {
+        const r = await run('light', ['-S', String(clamped)]);
+        if (r.ok) return { brightness: clamped, via: 'light' };
+      }
+      if (await linuxHas('xrandr')) {
+        const out = await run('xrandr', ['--listmonitors']);
+        const m = out.stdout.match(/^\s*0:\s+\S+\s+\S+\s+(\S+)/m);
+        if (m) {
+          const r = await run('xrandr', ['--output', m[1], '--brightness', (clamped / 100).toFixed(2)]);
+          if (r.ok) return { brightness: clamped, via: 'xrandr' };
+        }
+      }
+      throw new Error('Nenhuma ferramenta de brilho disponível (brightnessctl, light ou xrandr).');
+    }
+    throw new Error(`Brilho não suportado em ${this.platform}.`);
+  }
+
+  async adjustBrightness(delta) {
+    const current = await this.getBrightness();
+    const base = current === null ? 60 : current;
+    return this.setBrightness(base + Number(delta || 0));
+  }
+
+  /* ------------- Pastas Pessoais (Whitelist) e Lixeira ------------- */
+
+  getAllowedPersonalRoots(workspaceDir) {
+    const home = os.homedir();
+    const names = [
+      ['desktop', 'Desktop', 'Área de Trabalho'],
+      ['downloads', 'Downloads'],
+      ['documents', 'Documents', 'Documentos'],
+      ['pictures', 'Pictures', 'Imagens'],
+      ['videos', 'Videos', 'Vídeos'],
+      ['music', 'Music', 'Música', 'Músicas']
+    ];
+    const roots = {};
+    for (const [key, ...aliases] of names) {
+      for (const alias of aliases) {
+        const candidate = path.resolve(home, alias);
+        if (fs.existsSync(candidate)) {
+          roots[key] = candidate;
+          break;
+        }
+      }
+      if (!roots[key]) roots[key] = path.resolve(home, aliases[0]);
+    }
+    if (workspaceDir) roots.workspace = path.resolve(workspaceDir);
+    return roots;
+  }
+
+  resolveAllowedPersonalPath(folderAlias, relativeItem = '', workspaceDir = '', serverDir = '') {
+    const key = String(folderAlias || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/^area de trabalho$/, 'desktop')
+      .replace(/^documentos$/, 'documents')
+      .replace(/^imagens$/, 'pictures')
+      .replace(/^videos$/, 'videos')
+      .replace(/^musicas?$/, 'music')
+      .replace(/^jarvis_workspace$/, 'workspace')
+      .trim();
+
+    const roots = this.getAllowedPersonalRoots(workspaceDir);
+    const rootDir = roots[key];
+    if (!rootDir) {
+      throw new Error(`Pasta não permitida: "${folderAlias}". Permitidas: Desktop, Downloads, Documents, Pictures, Videos, Music e JARVIS_Workspace.`);
+    }
+
+    const cleaned = String(relativeItem || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const resolved = path.resolve(rootDir, cleaned);
+    const home = path.resolve(os.homedir());
+
+    // Block user home root, system dirs, and JARVIS_Server
+    if (resolved === home) throw new Error('Acesso bloqueado à raiz do usuário.');
+    if (serverDir && (resolved === path.resolve(serverDir) || resolved.startsWith(path.resolve(serverDir) + path.sep))) {
+      throw new Error('Acesso bloqueado à pasta interna do servidor.');
+    }
+    const lower = resolved.toLowerCase();
+    if (/[\\/](appdata|program files|program files \(x86\)|windows|system32)([\\/]|$)/i.test(lower) ||
+        /^\/(etc|usr|root|bin|sbin)(\/|$)/.test(resolved)) {
+      throw new Error('Acesso bloqueado a diretório de sistema.');
+    }
+    if (resolved !== rootDir && !resolved.startsWith(rootDir + path.sep)) {
+      throw new Error('Acesso negado: caminho fora da pasta permitida.');
+    }
+    return { rootDir, resolved, folderKey: key };
+  }
+
+  async deletePersonalItem({ folderAlias, relativeItem, workspaceDir, serverDir }) {
+    const { rootDir, resolved } = this.resolveAllowedPersonalPath(folderAlias, relativeItem, workspaceDir, serverDir);
+    if (resolved === rootDir) throw new Error('Não é permitido apagar a própria pasta pessoal raiz.');
+    if (!fs.existsSync(resolved)) throw new Error(`Item "${relativeItem}" não encontrado em ${folderAlias}.`);
+    const isDir = fs.statSync(resolved).isDirectory();
+    fs.rmSync(resolved, { recursive: isDir, force: true });
+    return { deleted: true, path: resolved, type: isDir ? 'folder' : 'file' };
+  }
+
+  async emptyTrash() {
+    if (IS_WIN) {
+      await runPs('Clear-RecycleBin -Force -ErrorAction SilentlyContinue; "OK"', 10000);
+      return { emptied: true };
+    }
+    if (IS_LINUX) {
+      if (await linuxHas('gio')) {
+        const r = await run('gio', ['trash', '--empty']);
+        if (r.ok) return { emptied: true, via: 'gio' };
+      }
+      if (await linuxHas('trash-empty')) {
+        const r = await run('trash-empty', ['-f']);
+        if (r.ok) return { emptied: true, via: 'trash-empty' };
+      }
+      const trashBase = path.join(os.homedir(), '.local', 'share', 'Trash');
+      for (const sub of ['files', 'info']) {
+        const dir = path.join(trashBase, sub);
+        if (fs.existsSync(dir)) {
+          for (const entry of fs.readdirSync(dir)) {
+            fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+          }
+        }
+      }
+      return { emptied: true, via: 'fs' };
+    }
+    throw new Error(`Esvaziar lixeira não suportado em ${this.platform}.`);
+  }
+
   get platformInfo() {
     return { platform: this.platform, isWindows: IS_WIN, isLinux: IS_LINUX };
+  }
+
+  /* ------------------- Relógio do SO / Notificações ---------------- */
+
+  async openSystemClock() {
+    if (IS_WIN) {
+      try {
+        const child = spawn('cmd.exe', ['/d', '/s', '/c', 'start', '""', 'ms-clock:'], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+        child.unref();
+        return { opened: true, via: 'ms-clock:' };
+      } catch {
+        return { opened: false };
+      }
+    }
+    if (IS_LINUX && (await linuxHas('gnome-clocks'))) {
+      try {
+        const child = spawn('gnome-clocks', [], { detached: true, stdio: 'ignore' });
+        child.unref();
+        return { opened: true, via: 'gnome-clocks' };
+      } catch {
+        return { opened: false };
+      }
+    }
+    return { opened: false };
+  }
+
+  async closeClockAlarm() {
+    if (IS_WIN) {
+      await runPs("Get-Process Time,Clock,WindowsClock -ErrorAction SilentlyContinue | Stop-Process -Force", 5000);
+      return { closed: true };
+    }
+    if (IS_LINUX) {
+      await run('pkill', ['-f', 'gnome-clocks'], { timeout: 4000 });
+      return { closed: true };
+    }
+    return { closed: false };
+  }
+
+  /* ---------------------- Controle de Janelas ---------------------- */
+
+  async controlWindow({ action = 'minimizar', target = '' } = {}) {
+    const act = String(action).toLowerCase().trim();
+    const rawTarget = String(target || '').trim();
+
+    if (IS_WIN) {
+      if (act === 'minimizar_tudo' || act === 'minimize_all') {
+        const r = await runPs('(New-Object -ComObject Shell.Application).MinimizeAll(); "OK"', 6000);
+        if (r.stdout.includes('OK')) return { ok: true, action: act };
+        throw new Error('Falha ao minimizar todas as janelas.');
+      }
+
+      const swCode =
+        act === 'minimizar' || act === 'minimize'
+          ? 6
+          : act === 'maximizar' || act === 'maximize'
+            ? 3
+            : act === 'restaurar' || act === 'restore'
+              ? 9
+              : -1;
+
+      const listScript =
+        "Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowHandle -ne 0 } | ForEach-Object { \"$($_.MainWindowHandle)|$($_.ProcessName)|$($_.MainWindowTitle)\" }";
+      const listRes = await runPs(listScript, 6000);
+      const windows = listRes.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.includes('|'))
+        .map((line) => {
+          const [hwnd, proc, ...titleParts] = line.split('|');
+          return { hwnd: hwnd.trim(), proc: (proc || '').trim(), title: titleParts.join('|').trim() };
+        });
+
+      const { query: q, procs, aliases, wantsShell } = resolveWindowCandidates(rawTarget);
+      const filtered = wantsShell
+        ? windows
+        : windows.filter((w) => !/^(cmd|powershell|pwsh|conhost|windowsterminal)$/i.test(w.proc));
+
+      let match = null;
+      if (!q) {
+        match = filtered[0] || null;
+      } else {
+        match =
+          filtered.find((w) => procs.includes(w.proc.toLowerCase())) ||
+          filtered.find((w) => procs.some((p) => w.proc.toLowerCase().includes(p))) ||
+          filtered.find((w) => aliases.some((a) => w.title.toLowerCase().includes(a))) ||
+          null;
+      }
+
+      if (!match) {
+        throw new Error(`Janela "${rawTarget || 'alvo'}" não encontrada entre as janelas abertas.`);
+      }
+
+      const actionScript = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class WinUtil {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+}
+"@ -ErrorAction SilentlyContinue
+$hwnd = [IntPtr]::new([int64]${match.hwnd})
+if (${swCode} -ge 0) { [WinUtil]::ShowWindow($hwnd, ${swCode}) | Out-Null; 'OK' }
+else { [WinUtil]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; 'OK' }
+`;
+      const r = await runPs(actionScript, 8000);
+      if (r.stdout.includes('OK')) return { ok: true, action: act, target: `${match.proc} (${match.title})` };
+      throw new Error(`Falha ao aplicar "${act}" na janela "${match.title}".`);
+    }
+
+    if (IS_LINUX) {
+      if (act === 'minimizar_tudo' || act === 'minimize_all') {
+        if (await linuxHas('wmctrl')) {
+          await run('wmctrl', ['-k', 'on']);
+          return { ok: true, action: act, via: 'wmctrl' };
+        }
+      }
+      if (await linuxHas('wmctrl')) {
+        const listRes = await run('wmctrl', ['-lpx']);
+        const windows = listRes.stdout
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .map((l) => {
+            const parts = l.split(/\s+/);
+            return { wid: parts[0], proc: (parts[3] || '').toLowerCase(), title: parts.slice(5).join(' ') };
+          });
+        const { query: q, procs, aliases, wantsShell } = resolveWindowCandidates(rawTarget);
+        const filtered = wantsShell
+          ? windows
+          : windows.filter((w) => !/(terminal|konsole|xterm|alacritty|kitty)/i.test(w.proc));
+
+        const match = !q
+          ? filtered[0]
+          : filtered.find((w) => procs.includes(w.proc)) ||
+            filtered.find((w) => procs.some((p) => w.proc.includes(p))) ||
+            filtered.find((w) => aliases.some((a) => w.title.toLowerCase().includes(a)));
+
+        if (!match) throw new Error(`Janela "${rawTarget || 'alvo'}" não encontrada.`);
+        if (act === 'fechar' || act === 'close') await run('wmctrl', ['-ic', match.wid]);
+        else if (act === 'maximizar' || act === 'maximize') await run('wmctrl', ['-ir', match.wid, '-b', 'add,maximized_vert,maximized_horz']);
+        else if (act === 'restaurar' || act === 'restore') await run('wmctrl', ['-ir', match.wid, '-b', 'remove,maximized_vert,maximized_horz']);
+        else if (act === 'minimizar' || act === 'minimize') {
+          if (await linuxHas('xdotool')) await run('xdotool', ['windowminimize', match.wid]);
+          else await run('wmctrl', ['-ir', match.wid, '-b', 'add,hidden']);
+        }
+        return { ok: true, action: act, target: `${match.proc} (${match.title})`, via: 'wmctrl' };
+      }
+      throw new Error('Instale wmctrl para controlar janelas no Linux.');
+    }
+
+    throw new Error(`Controle de janelas não suportado em ${this.platform}.`);
+  }
+
+  /* ---------------------- Nova Guia Navegador ---------------------- */
+
+  async newBrowserTab({ browser = 'brave', url = '' } = {}) {
+    const useChrome = /chrome/i.test(String(browser));
+    if (url && /^https?:\/\//i.test(String(url).trim())) {
+      if (!useChrome) return this.openUrl(url.trim());
+      if (IS_WIN) {
+        const child = spawn('cmd.exe', ['/d', '/s', '/c', 'start', '""', 'chrome', url.trim()], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+        child.unref();
+        return { openedWith: 'chrome', url: url.trim() };
+      }
+      if (IS_LINUX) {
+        const cmd = await findLinuxCmd(['google-chrome', 'chromium', 'chromium-browser']);
+        if (cmd) {
+          const child = spawn(cmd, [url.trim()], { detached: true, stdio: 'ignore' });
+          child.unref();
+          return { openedWith: cmd, url: url.trim() };
+        }
+      }
+    }
+
+    const appTitle = useChrome ? 'Chrome' : 'Brave';
+    if (IS_WIN) {
+      const script = `
+$ws = New-Object -ComObject WScript.Shell
+$ok = $ws.AppActivate('${appTitle}')
+if ($ok) { Start-Sleep -Milliseconds 120; $ws.SendKeys('^t'); 'OK' } else { 'NOT_RUNNING' }
+`;
+      const r = await runPs(script, 6000);
+      if (r.stdout.includes('OK')) return { openedTab: true, browser: appTitle };
+      return this.openUrl('https://www.google.com');
+    }
+
+    if (IS_LINUX && (await linuxHas('xdotool'))) {
+      const s = await run('xdotool', ['search', '--name', appTitle]);
+      const wid = s.stdout.trim().split(/\r?\n/)[0];
+      if (wid) {
+        await run('xdotool', ['windowactivate', '--sync', wid, 'key', 'ctrl+t']);
+        return { openedTab: true, browser: appTitle, via: 'xdotool' };
+      }
+    }
+
+    return this.openUrl('https://www.google.com');
   }
 }

@@ -13,7 +13,9 @@ function fail(action, err) {
  * bateria, clipboard, bloqueio de tela).
  * Orquestra o SystemControlModel e devolve resultados prontos para voz/UI.
  */
-export function createSystemController({ systemModel }) {
+export function createSystemController({ systemModel, workspaceDir, serverDir }) {
+  let pendingConfirmation = null;
+
   return {
     async abrirAplicativoOuSite(args = {}) {
       try {
@@ -93,6 +95,131 @@ export function createSystemController({ systemModel }) {
         return ok('bloquear_tela', 'Tela bloqueada, senhor.', { locked: true });
       } catch (err) {
         return fail('bloquear_tela', err);
+      }
+    },
+
+    async controlarVolume(args = {}) {
+      try {
+        if (args.mutar === true || args.mute === true) {
+          await systemModel.setMute(true);
+          return ok('controlar_volume', 'Áudio silenciado.', { muted: true });
+        }
+        if (args.mutar === false || args.mute === false) {
+          await systemModel.setMute(false);
+          return ok('controlar_volume', 'Áudio reativado.', { muted: false });
+        }
+        if (Number.isFinite(Number(args.ajuste ?? args.delta))) {
+          const r = await systemModel.adjustVolume(Number(args.ajuste ?? args.delta));
+          return ok('controlar_volume', `Volume ajustado para ${r.volume}%.`, r);
+        }
+        if (Number.isFinite(Number(args.nivel ?? args.level ?? args.porcentagem))) {
+          const r = await systemModel.setVolume(Number(args.nivel ?? args.level ?? args.porcentagem));
+          return ok('controlar_volume', `Volume em ${r.volume}%.`, r);
+        }
+        const cur = await systemModel.getVolume();
+        return ok('controlar_volume', cur !== null ? `Volume atual em ${cur}%.` : 'Não foi possível ler o volume.', { volume: cur });
+      } catch (err) {
+        return fail('controlar_volume', err);
+      }
+    },
+
+    async controlarBrilho(args = {}) {
+      try {
+        if (Number.isFinite(Number(args.ajuste ?? args.delta))) {
+          const r = await systemModel.adjustBrightness(Number(args.ajuste ?? args.delta));
+          return ok('controlar_brilho', `Brilho ajustado para ${r.brightness}%.`, r);
+        }
+        if (Number.isFinite(Number(args.nivel ?? args.level ?? args.porcentagem))) {
+          const r = await systemModel.setBrightness(Number(args.nivel ?? args.level ?? args.porcentagem));
+          return ok('controlar_brilho', `Brilho em ${r.brightness}%.`, r);
+        }
+        const cur = await systemModel.getBrightness();
+        return ok('controlar_brilho', cur !== null ? `Brilho atual em ${cur}%.` : 'Não foi possível ler o brilho.', { brightness: cur });
+      } catch (err) {
+        return fail('controlar_brilho', err);
+      }
+    },
+
+    async solicitarExclusaoPessoal(args = {}) {
+      try {
+        const pasta = String(args.pasta ?? args.folder ?? '').trim();
+        const item = String(args.item ?? args.arquivo ?? args.caminho ?? '').trim();
+        if (!pasta || !item) throw new Error('Informe a pasta e o arquivo/subpasta a apagar.');
+        // Validate path immediately against whitelist
+        systemModel.resolveAllowedPersonalPath(pasta, item, workspaceDir, serverDir);
+        pendingConfirmation = { type: 'delete_personal', pasta, item, createdAt: Date.now() };
+        return ok(
+          'apagar_arquivo_pessoal',
+          `Confirma apagar "${item}" da pasta "${pasta}"? Diga "sim" ou "confirmo".`,
+          { requiresConfirmation: true, pasta, item }
+        );
+      } catch (err) {
+        return fail('apagar_arquivo_pessoal', err);
+      }
+    },
+
+    async solicitarEsvaziarLixeira() {
+      pendingConfirmation = { type: 'empty_trash', createdAt: Date.now() };
+      return ok(
+        'esvaziar_lixeira',
+        'Confirma esvaziar toda a lixeira? Esta ação é permanente. Diga "sim" ou "confirmo".',
+        { requiresConfirmation: true }
+      );
+    },
+
+    async confirmarAcaoPendente(args = {}) {
+      if (!pendingConfirmation) {
+        return ok('confirmar_acao_pendente', 'Não há nenhuma ação pendente para confirmar.');
+      }
+      const action = pendingConfirmation;
+      pendingConfirmation = null;
+
+      if (Date.now() - action.createdAt > 120000) {
+        return ok('confirmar_acao_pendente', 'A confirmação expirou. Repita o pedido se desejar prosseguir.');
+      }
+      if (args.confirmar === false) {
+        return ok('confirmar_acao_pendente', 'Ação cancelada.');
+      }
+
+      try {
+        if (action.type === 'empty_trash') {
+          await systemModel.emptyTrash();
+          return ok('esvaziar_lixeira', 'Lixeira esvaziada com sucesso.', { emptied: true });
+        }
+        if (action.type === 'delete_personal') {
+          const r = await systemModel.deletePersonalItem({
+            folderAlias: action.pasta,
+            relativeItem: action.item,
+            workspaceDir,
+            serverDir
+          });
+          return ok('apagar_arquivo_pessoal', `Item "${action.item}" removido de "${action.pasta}".`, r);
+        }
+      } catch (err) {
+        return fail('confirmar_acao_pendente', err);
+      }
+      return ok('confirmar_acao_pendente', 'Nenhuma ação executada.');
+    },
+
+    async controlarJanela(args = {}) {
+      try {
+        const acao = String(args.acao ?? args.action ?? 'minimizar').trim();
+        const alvo = String(args.alvo ?? args.target ?? '').trim();
+        const r = await systemModel.controlWindow({ action: acao, target: alvo });
+        return ok('controlar_janela', `Janela ${alvo || 'atual'}: ${acao}.`, r);
+      } catch (err) {
+        return fail('controlar_janela', err);
+      }
+    },
+
+    async novaGuiaNavegador(args = {}) {
+      try {
+        const navegador = String(args.navegador ?? args.browser ?? 'brave').trim();
+        const url = String(args.url ?? '').trim();
+        const r = await systemModel.newBrowserTab({ browser: navegador, url });
+        return ok('nova_guia_navegador', `Nova guia aberta no ${/chrome/i.test(navegador) ? 'Chrome' : 'Brave'}.`, r);
+      } catch (err) {
+        return fail('nova_guia_navegador', err);
       }
     }
   };

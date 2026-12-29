@@ -203,6 +203,26 @@
         <div class="workspace-path" id="workspacePathText"></div>
       </div>
 
+      <!-- Discrete Voice Configuration Card -->
+      <div class="panel-card voice-cfg-card liquid-glass">
+        <div class="card-header">
+          <h3>CONFIGURAÇÃO DE VOZ</h3>
+        </div>
+        <div class="voice-cfg-grid">
+          <label class="cfg-row">
+            <span>Voz do Assistente</span>
+            <select id="ttsVoiceSelect" class="cfg-select">
+              <option value="Charon">Masculina (Padrão)</option>
+              <option value="Aoede">Feminina</option>
+            </select>
+          </label>
+          <label class="cfg-row">
+            <span>Sensibilidade VAD <strong id="vadSensVal">0.022</strong></span>
+            <input id="vadRange" type="range" min="0.01" max="0.06" step="0.002" value="0.022" />
+          </label>
+        </div>
+      </div>
+
       <!-- JARVIS_Workspace Files Card -->
       <div class="panel-card files-card liquid-glass">
         <div class="card-header">

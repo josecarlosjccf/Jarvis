@@ -107,6 +107,22 @@ export function createToolExecutor({
       case 'bloquear_tela':
       case 'lock_screen':
         return await systemController.bloquearTela();
+      case 'controlar_volume':
+      case 'set_volume':
+        return await systemController.controlarVolume(args);
+      case 'controlar_brilho':
+      case 'set_brightness':
+        return await systemController.controlarBrilho(args);
+      case 'apagar_arquivo_pessoal':
+        return await systemController.solicitarExclusaoPessoal(args);
+      case 'esvaziar_lixeira':
+        return await systemController.solicitarEsvaziarLixeira();
+      case 'confirmar_acao_pendente':
+        return await systemController.confirmarAcaoPendente(args);
+      case 'controlar_janela':
+        return await systemController.controlarJanela(args);
+      case 'nova_guia_navegador':
+        return await systemController.novaGuiaNavegador(args);
 
       default:
         throw new Error(`Ferramenta desconhecida: ${name}`);

@@ -23,35 +23,23 @@ function fmtDuration(sec) {
 }
 
 /**
- * Controller de timers persistentes.
- * - CRUD via TimerModel (persistido em JARVIS_Server/).
- * - Tick periódico que detecta expiração e dispara eventos no HUD:
- *   jarvisTimerAlert (visual neon) + jarvisSpeak (voz pt-BR).
+ * Controller for in-memory real-time timers (setTimeout-driven, zero disk persistence).
  */
-export function createTimerController({ timerModel, hub }) {
-  let tickTimer = null;
-
-  function speakTimerDone(timer) {
+export function createTimerController({ timerModel, hub, systemModel = null }) {
+  function onTimerExpired(timer) {
     const label = timer.label ? ` de ${timer.label}` : '';
-    const text = `Timer${label} concluído, senhor.`;
+    const text = `O timer${label} terminou. Deseja algo mais?`;
+    console.log(`[Timer] Disparado: ${timer.label || timer.id} (${timer.durationSec}s)`);
+    systemModel?.closeClockAlarm().catch(() => {});
     hub?.broadcast({ jarvisTimerAlert: { id: timer.id, label: timer.label, durationSec: timer.durationSec } });
-    hub?.broadcast({ jarvisSpeak: { text } });
-  }
-
-  function startTicker(intervalMs = 1000) {
-    if (tickTimer) return;
-    tickTimer = setInterval(() => {
-      try {
-        const finished = timerModel.collectExpired();
-        for (const t of finished) speakTimerDone(t);
-        timerModel.prune();
-      } catch { /* silencioso */ }
-    }, intervalMs);
-    if (tickTimer.unref) tickTimer.unref();
+    if (hub?.speakPriority) hub.speakPriority(text);
+    else hub?.broadcast({ jarvisSpeak: { text } });
   }
 
   return {
-    start: startTicker,
+    start() {
+      timerModel.setExpireHandler(onTimerExpired);
+    },
 
     async criarTimer(args = {}) {
       try {
@@ -66,13 +54,14 @@ export function createTimerController({ timerModel, hub }) {
         }
         const label = String(args.rotulo ?? args.label ?? args.nome ?? '').trim();
         const timer = timerModel.create({ label, seconds });
+        systemModel?.openSystemClock().catch(() => {});
         return {
           success: true,
           action: 'criar_timer',
           id: timer.id,
           durationSec: timer.durationSec,
           remainingSec: timer.durationSec,
-          message: `Timer${label ? ` de ${label}` : ''} iniciado por ${fmtDuration(timer.durationSec)}, senhor.`
+          message: `Timer${label ? ` de ${label}` : ''} iniciado por ${fmtDuration(timer.durationSec)}.`
         };
       } catch (err) {
         return { success: false, action: 'criar_timer', error: err.message || String(err) };
@@ -114,7 +103,6 @@ export function createTimerController({ timerModel, hub }) {
       }
     },
 
-    /** Snapshot para a UI (opcional, via REST). */
     snapshot() {
       return {
         now: getBrasiliaNow().isoSaoPaulo,

@@ -8,6 +8,7 @@ import { WebSocket } from 'ws';
 export function createSessionHub() {
   const clients = new Set();
   const injectors = new Set();
+  const speakers = new Set();
 
   function send(ws, payload) {
     if (ws.readyState === WebSocket.OPEN) {
@@ -20,6 +21,7 @@ export function createSessionHub() {
   return {
     clients,
     injectors,
+    speakers,
 
     addClient(ws) {
       clients.add(ws);
@@ -31,9 +33,27 @@ export function createSessionHub() {
       return () => injectors.delete(fn);
     },
 
+    addSpeaker(fn) {
+      speakers.add(fn);
+      return () => speakers.delete(fn);
+    },
+
     /** Envia um evento JSON para todos os clientes conectados. */
     broadcast(payload) {
       for (const ws of clients) send(ws, payload);
+    },
+
+    /** Dispara fala prioritária na sessão ativa (Gemini Live ou fallback TTS pt-BR). */
+    speakPriority(text) {
+      let handled = false;
+      for (const fn of speakers) {
+        try {
+          if (fn(text)) handled = true;
+        } catch { /* sessão fechando */ }
+      }
+      if (!handled) {
+        for (const ws of clients) send(ws, { jarvisSpeak: { text } });
+      }
     },
 
     /** Injeta contexto de arquivos analisados em todas as sessões ativas. */

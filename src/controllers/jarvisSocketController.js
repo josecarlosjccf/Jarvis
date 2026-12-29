@@ -16,7 +16,7 @@ function computePcm16Rms(pcmBuffer) {
   return Math.sqrt(sumSq / samples);
 }
 
-function buildGeminiSetupMessage(profile, fullSystemPrompt) {
+function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMINI_VOICE) {
   const setup = {
     model: profile.id,
     generationConfig: {
@@ -24,7 +24,7 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt) {
       temperature: 0.4,
       speechConfig: {
         voiceConfig: {
-          prebuiltVoiceConfig: { voiceName: ENV.GEMINI_VOICE }
+          prebuiltVoiceConfig: { voiceName }
         }
       }
     },
@@ -80,6 +80,9 @@ export function attachJarvisWebSocket({
     let clientNotifiedSetup = false;
     let clientClosed = false;
     let fallbackMode = false;
+    let resumeTimer = null;
+    let reconnectRetries = 0;
+    let sessionVoiceName = ENV.GEMINI_VOICE || 'Charon';
 
     const pendingMessages = [];
     const conversationHistory = memory.getRecentTurnsForChat(8);
@@ -135,6 +138,28 @@ export function attachJarvisWebSocket({
     };
 
     const removeInjector = hub.addInjector(injectUploadContext);
+    const removeClient = hub.addClient(clientWs);
+    const removeSpeaker = hub.addSpeaker((text) => {
+      if (clientClosed) return false;
+      if (!fallbackMode && activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
+        activeWs.send(
+          JSON.stringify({
+            clientContent: {
+              turns: [
+                {
+                  role: 'user',
+                  parts: [{ text: `[AVISO DO SISTEMA: fale exatamente agora em voz alta e de forma natural]: ${text}` }]
+                }
+              ],
+              turnComplete: true
+            }
+          })
+        );
+        return true;
+      }
+      sendToClient({ jarvisSpeak: { text } });
+      return true;
+    });
 
     const enterFallbackMode = (reason) => {
       if (fallbackMode || clientClosed) return;
@@ -147,6 +172,18 @@ export function attachJarvisWebSocket({
         clientNotifiedSetup = true;
         sendToClient({ setupComplete: {} });
       }
+
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        resumeTimer = null;
+        if (!clientClosed && fallbackMode && !aiRouter.isGeminiInCooldown()) {
+          console.log('[Núcleo] Tentando retomar sessão primária automaticamente...');
+          fallbackMode = false;
+          reconnectRetries = 0;
+          connectGemini(0);
+        }
+      }, 61000);
+      if (resumeTimer.unref) resumeTimer.unref();
     };
 
     const processFallbackSpeech = async (pcmBuffer) => {
@@ -237,7 +274,7 @@ export function attachJarvisWebSocket({
       const pcmBuffer = Buffer.from(base64Pcm, 'base64');
       const rms = computePcm16Rms(pcmBuffer);
 
-      if (rms > 0.015) {
+      if (rms > 0.022 || (speechActive && rms > 0.014)) {
         if (!speechActive) {
           speechActive = true;
           sendToClient({ serverContent: { interrupted: true } });
@@ -254,12 +291,13 @@ export function attachJarvisWebSocket({
       } else if (speechActive) {
         vadChunks.push(pcmBuffer);
         silentChunkCount++;
-        if (silentChunkCount >= 18) {
+        // ~640ms silence window avoids cutting sentences mid-phrase
+        if (silentChunkCount >= 32) {
           const merged = Buffer.concat(vadChunks);
           vadChunks = [];
           speechActive = false;
           silentChunkCount = 0;
-          if (merged.length >= 4800) processFallbackSpeech(merged);
+          if (merged.length >= 6400) processFallbackSpeech(merged);
         }
       }
     };
@@ -301,7 +339,9 @@ export function attachJarvisWebSocket({
           upstreamWs.close();
           return;
         }
-        upstreamWs.send(JSON.stringify(buildGeminiSetupMessage(profile, buildFullSystemPrompt())));
+        upstreamWs.send(
+          JSON.stringify(buildGeminiSetupMessage(profile, buildFullSystemPrompt(), sessionVoiceName))
+        );
       });
 
       upstreamWs.on('message', async (rawData) => {
@@ -320,9 +360,20 @@ export function attachJarvisWebSocket({
           return;
         }
 
+        if (msg.goAway) {
+          console.log('[Núcleo] Renovação silenciosa de sessão Live solicitada...');
+          if (activeWs === upstreamWs) {
+            try { upstreamWs.close(1000, 'goAway-renew'); } catch { /* noop */ }
+            reconnectRetries = 0;
+            connectGemini(profileIndex);
+          }
+          return;
+        }
+
         if (msg.setupComplete) {
           setupDoneForThisConn = true;
           activeReady = true;
+          reconnectRetries = 0;
           console.log(`[Núcleo] Sessão ativa via ${profile.id}`);
           while (pendingMessages.length > 0) {
             upstreamWs.send(adaptOutgoingPayload(pendingMessages.shift(), profile));
@@ -396,10 +447,22 @@ export function attachJarvisWebSocket({
       upstreamWs.on('close', (code, reason) => {
         if (activeWs !== upstreamWs || handedOff || clientClosed) return;
         const reasonStr = reason ? reason.toString() : '';
-        if (!setupDoneForThisConn || (code !== 1000 && code !== 1005)) {
-          const isQuota = /429|quota|resource_exhausted|rate/i.test(reasonStr);
+        const isHardError = /429|503|quota|resource_exhausted|rate/i.test(reasonStr);
+
+        // Never fall back due to normal idle/renewal closures; do 1 fast silent reconnect first
+        if (!isHardError && setupDoneForThisConn && reconnectRetries < 1) {
+          reconnectRetries++;
+          handedOff = true;
+          console.log(`[Núcleo] Reconexão silenciosa rápida (${code})...`);
+          setTimeout(() => {
+            if (!clientClosed && !fallbackMode) connectGemini(profileIndex);
+          }, 350);
+          return;
+        }
+
+        if (!setupDoneForThisConn || isHardError || (code !== 1000 && code !== 1005)) {
           console.error(`[Núcleo] Conexão primária encerrada (${code}): ${reasonStr}`);
-          handleFailure(`close ${code} ${reasonStr}`, isQuota);
+          handleFailure(`close ${code} ${reasonStr}`, isHardError);
           return;
         }
         sendToClient({ jarvisStatus: 'disconnected', code, reason: reasonStr });
@@ -427,6 +490,24 @@ export function attachJarvisWebSocket({
 
     clientWs.on('message', (data) => {
       const payload = typeof data === 'string' ? data : data.toString('utf8');
+      try {
+        const ctrl = JSON.parse(payload);
+        if (ctrl?.type === 'set_voice' && (ctrl.voiceName === 'Charon' || ctrl.voiceName === 'Aoede')) {
+          sessionVoiceName = ctrl.voiceName;
+          console.log(`[Núcleo] Voz da sessão alterada para ${sessionVoiceName}`);
+          if (!fallbackMode && activeWs) {
+            const old = activeWs;
+            activeWs = null;
+            activeReady = false;
+            try { old.close(1000, 'voice-switch'); } catch { /* noop */ }
+            reconnectRetries = 0;
+            connectGemini(0);
+          }
+          return;
+        }
+      } catch {
+        // not a control message
+      }
       if (fallbackMode) {
         try {
           const parsed = JSON.parse(payload);
@@ -449,11 +530,14 @@ export function attachJarvisWebSocket({
     clientWs.on('close', () => {
       clientClosed = true;
       clearInterval(telemetryInterval);
+      if (resumeTimer) clearTimeout(resumeTimer);
       pushHistory('user', currentInputBuffer);
       pushHistory('assistant', currentOutputBuffer);
       currentInputBuffer = '';
       currentOutputBuffer = '';
       removeInjector();
+      removeClient();
+      removeSpeaker();
       if (activeWs && (activeWs.readyState === WebSocket.OPEN || activeWs.readyState === WebSocket.CONNECTING)) {
         activeWs.close();
       }
