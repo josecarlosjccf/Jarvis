@@ -10,10 +10,12 @@
   },
   "dependencies": {
     "cheerio": "^1.2.0",
+    "docx": "^9.22.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "mammoth": "^1.13.1",
     "multer": "^2.5.0",
+    "pdfkit": "^0.15.2",
     "ws": "^8.18.0"
   }
 }

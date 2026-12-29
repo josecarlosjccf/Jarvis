@@ -87,7 +87,13 @@ export class AudioIO {
       }
     });
 
-    this.captureCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // AudioContext nativo em 16kHz: o navegador faz o resample com filtro
+    // anti-aliasing de alta qualidade (muito melhor que decimação manual).
+    this.captureCtx = new (window.AudioContext || window.webkitAudioContext)({
+      sampleRate: 16000,
+      latencyHint: 'interactive'
+    });
+    await this.captureCtx.resume();
     await this.captureCtx.audioWorklet.addModule('/js/audio/pcm-capture-worklet.js');
 
     const source = this.captureCtx.createMediaStreamSource(this.micStream);
@@ -252,6 +258,33 @@ export class AudioIO {
     }
 
     return out;
+  }
+
+  /** Som suave de alerta (timer concluído) — dois tons senoidais ascendentes. */
+  playChime() {
+    this.ensurePlaybackContext();
+    const ctx = this.playbackCtx;
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 659.25, start: 0, dur: 0.35 },   // Mi5
+      { freq: 987.77, start: 0.18, dur: 0.55 }  // Si5
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = n.freq;
+      const t0 = now + n.start;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + n.dur + 0.05);
+    }
   }
 
   isOutputActive() {

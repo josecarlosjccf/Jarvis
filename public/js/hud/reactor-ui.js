@@ -1,29 +1,114 @@
 const STATE_META = {
-  standby: { label: 'PRONTO', rgb: [0, 245, 255], hex: '#00f5ff' },
-  listening: { label: 'OUVINDO', rgb: [0, 255, 157], hex: '#00ff9d' },
-  thinking: { label: 'PENSANDO', rgb: [255, 190, 11], hex: '#ffbe0b' },
-  searching: { label: 'CONSULTANDO REDE...', rgb: [56, 248, 255], hex: '#38f8ff' },
-  speaking: { label: 'FALANDO', rgb: [0, 180, 255], hex: '#00b4ff' }
+  standby: { label: 'PRONTO', rgb: [167, 139, 250], hex: '#a78bfa' },
+  listening: { label: 'OUVINDO', rgb: [52, 211, 153], hex: '#34d399' },
+  thinking: { label: 'PENSANDO', rgb: [251, 191, 36], hex: '#fbbf24' },
+  searching: { label: 'CONSULTANDO REDE...', rgb: [34, 211, 238], hex: '#22d3ee' },
+  speaking: { label: 'FALANDO', rgb: [244, 114, 182], hex: '#f472b6' }
 };
 
-const PLASMA_POINTS = 48;
 const TICK_COUNT = 44;
 const WAVE_SAMPLES = 48;
-
-// Precomputed trig lookup tables to eliminate per-frame Math.sin/Math.cos overhead
-const PLASMA_ANGLES = new Float32Array(PLASMA_POINTS);
-const PLASMA_COS = new Float32Array(PLASMA_POINTS);
-const PLASMA_SIN = new Float32Array(PLASMA_POINTS);
-for (let i = 0; i < PLASMA_POINTS; i++) {
-  const a = (i / PLASMA_POINTS) * Math.PI * 2;
-  PLASMA_ANGLES[i] = a;
-  PLASMA_COS[i] = Math.cos(a);
-  PLASMA_SIN[i] = Math.sin(a);
-}
 
 const WAVE_ENV = new Float32Array(WAVE_SAMPLES + 1);
 for (let i = 0; i <= WAVE_SAMPLES; i++) {
   WAVE_ENV[i] = Math.sin((i / WAVE_SAMPLES) * Math.PI);
+}
+
+/* ------------------------------------------------------------------ */
+/* Geometria 3D — poliedros wireframe do núcleo                         */
+/* ------------------------------------------------------------------ */
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+
+// Icosaedro: 12 vértices, arestas derivadas por distância mínima
+const ICO_VERTS = [
+  [0, -1, -PHI], [0, -1, PHI], [0, 1, -PHI], [0, 1, PHI],
+  [-1, -PHI, 0], [-1, PHI, 0], [1, -PHI, 0], [1, PHI, 0],
+  [-PHI, 0, -1], [-PHI, 0, 1], [PHI, 0, -1], [PHI, 0, 1]
+];
+
+// Octaedro: 6 vértices
+const OCT_VERTS = [
+  [1, 0, 0], [-1, 0, 0],
+  [0, 1, 0], [0, -1, 0],
+  [0, 0, 1], [0, 0, -1]
+];
+
+function buildEdges(verts) {
+  const edges = [];
+  let minDist = Infinity;
+  const dists = [];
+  for (let i = 0; i < verts.length; i++) {
+    for (let j = i + 1; j < verts.length; j++) {
+      const dx = verts[i][0] - verts[j][0];
+      const dy = verts[i][1] - verts[j][1];
+      const dz = verts[i][2] - verts[j][2];
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      dists.push({ i, j, d });
+      if (d < minDist) minDist = d;
+    }
+  }
+  const threshold = minDist * 1.05;
+  for (const e of dists) {
+    if (e.d <= threshold) edges.push([e.i, e.j]);
+  }
+  return edges;
+}
+
+const ICO_EDGES = buildEdges(ICO_VERTS);
+const OCT_EDGES = buildEdges(OCT_VERTS);
+
+/** Projeta um vértice 3D rotacionado para 2D com perspectiva fraca. */
+function projectVert(v, cosX, sinX, cosY, sinY, cx, cy, radius) {
+  // rotação Y
+  const x1 = v[0] * cosY + v[2] * sinY;
+  const z1 = -v[0] * sinY + v[2] * cosY;
+  const y1 = v[1];
+  // rotação X
+  const y2 = y1 * cosX - z1 * sinX;
+  const z2 = y1 * sinX + z1 * cosX;
+  const persp = 1 / (1 + z2 * 0.32);
+  return {
+    x: cx + x1 * persp * radius,
+    y: cy + y2 * persp * radius,
+    depth: z2 // -1 (fundo) .. 1 (frente)
+  };
+}
+
+function drawPolyhedron(ctx, verts, edges, cosX, sinX, cosY, sinY, cx, cy, radius, rgb, alphaScale, lineWidth) {
+  const projected = new Array(verts.length);
+  for (let i = 0; i < verts.length; i++) {
+    projected[i] = projectVert(verts[i], cosX, sinX, cosY, sinY, cx, cy, radius);
+  }
+
+  // Arestas — duas passadas: glow difuso + fio nítido, alpha por profundidade
+  for (const pass of [
+    { w: lineWidth * 3.2, a: 0.10 * alphaScale },
+    { w: lineWidth, a: 0.85 * alphaScale }
+  ]) {
+    ctx.lineWidth = pass.w;
+    ctx.lineCap = 'round';
+    for (const [a, b] of edges) {
+      const pa = projected[a];
+      const pb = projected[b];
+      const depth = (pa.depth + pb.depth) * 0.5;
+      const alpha = pass.a * (0.35 + 0.65 * ((depth + 1) * 0.5));
+      ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+  }
+
+  // Vértices — pontos luminosos
+  for (const p of projected) {
+    const depthAlpha = 0.3 + 0.7 * ((p.depth + 1) * 0.5);
+    ctx.fillStyle = `rgba(${rgb}, ${(0.75 * depthAlpha * alphaScale).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export class ReactorUI {
@@ -39,16 +124,17 @@ export class ReactorUI {
     this.waveCanvas = document.getElementById('waveCanvas');
     this.waveCtx = this.waveCanvas.getContext('2d', { alpha: true });
 
-    this.userTranscriptLine = document.getElementById('userTranscriptLine');
-    this.userTranscriptText = document.getElementById('userTranscriptText');
-    this.jarvisTranscriptLine = document.getElementById('jarvisTranscriptLine');
-    this.jarvisTranscriptText = document.getElementById('jarvisTranscriptText');
+    this.transcriptFeed = document.getElementById('transcriptFeed');
 
     this.currentState = 'standby';
     this.currentRgb = [...STATE_META.standby.rgb];
     this.smoothedEnergy = 0;
     this.currentUserTurnText = '';
     this.currentJarvisTurnText = '';
+    this.userLineEl = null;
+    this.userTextEl = null;
+    this.jarvisLineEl = null;
+    this.jarvisTextEl = null;
   }
 
   setConnected(online) {
@@ -69,27 +155,56 @@ export class ReactorUI {
     document.documentElement.style.setProperty('--active-rgb', meta.rgb.join(', '));
   }
 
+  /**
+   * Duas linhas fixas de legenda: VOCÊ (em cima) e J.A.R.V.I.S. (embaixo).
+   * Cada fala nova substitui o texto da sua linha; as linhas nunca são
+   * removidas — sempre exibem a última fala de cada um.
+   */
+  #ensureLine(role) {
+    const isUser = role === 'user';
+    const lineEl = isUser ? this.userLineEl : this.jarvisLineEl;
+    if (lineEl) return lineEl.querySelector('.text');
+
+    const line = document.createElement('div');
+    line.className = `subtitle-line ${isUser ? 'user-line' : 'jarvis-line'}`;
+    line.innerHTML = `<span class="tag">${isUser ? 'VOCÊ' : 'J.A.R.V.I.S.'}</span><span class="text"></span>`;
+
+    if (isUser) {
+      // A linha do usuário fica sempre acima da do J.A.R.V.I.S.
+      this.transcriptFeed.insertBefore(line, this.jarvisLineEl);
+      this.userLineEl = line;
+      this.userTextEl = line.querySelector('.text');
+      return this.userTextEl;
+    }
+
+    this.transcriptFeed.appendChild(line);
+    this.jarvisLineEl = line;
+    this.jarvisTextEl = line.querySelector('.text');
+    return this.jarvisTextEl;
+  }
+
   appendUserTranscript(chunk) {
     this.currentUserTurnText += chunk;
-    this.userTranscriptLine.hidden = false;
-    this.userTranscriptText.textContent = this.currentUserTurnText.trim();
+    const el = this.#ensureLine('user');
+    el.textContent = this.currentUserTurnText.trim();
   }
 
   appendJarvisTranscript(chunk) {
     this.currentJarvisTurnText += chunk;
-    this.jarvisTranscriptLine.hidden = false;
-    this.jarvisTranscriptText.textContent = this.currentJarvisTurnText.trim();
+    const el = this.#ensureLine('jarvis');
+    el.textContent = this.currentJarvisTurnText.trim();
   }
 
   setJarvisSubtitle(text) {
     this.currentJarvisTurnText = text;
-    this.jarvisTranscriptLine.hidden = false;
-    this.jarvisTranscriptText.textContent = text.trim();
+    const el = this.#ensureLine('jarvis');
+    el.textContent = text.trim();
   }
 
   resetTurnTranscripts() {
     this.currentUserTurnText = '';
     this.currentJarvisTurnText = '';
+    // As linhas permanecem visíveis com a última fala de cada um.
   }
 
   #lerpRgb(targetRgb, factor = 0.1) {
@@ -109,125 +224,119 @@ export class ReactorUI {
 
     ctx.clearRect(0, 0, w, h);
 
-    const sphereRadius = 96 + Math.sin(time * 1.4) * 2.8 + energy * 24;
+    // Estado "pensando" acelera a rotação dos poliedros
+    const isThinking = this.currentState === 'thinking' || this.currentState === 'searching';
+    const speedMul = isThinking ? 2.1 : 1;
 
-    // 1. Intense neon ambient halo
-    const halo = ctx.createRadialGradient(cx, cy, sphereRadius * 0.35, cx, cy, sphereRadius * 2.25);
-    halo.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.46 + energy * 0.34})`);
-    halo.addColorStop(0.48, `rgba(${r}, ${g}, ${b}, ${0.15 + energy * 0.16})`);
+    // 1. Halo ambiente neon suave
+    const haloRadius = 190 + energy * 30;
+    const halo = ctx.createRadialGradient(cx, cy, 20, cx, cy, haloRadius);
+    halo.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.20 + energy * 0.22})`);
+    halo.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${0.07 + energy * 0.08})`);
     halo.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(cx, cy, sphereRadius * 2.25, 0, Math.PI * 2);
+    ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Translucent 3D glass sphere body
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, sphereRadius, 0, Math.PI * 2);
-    ctx.clip();
-
-    const glassBody = ctx.createRadialGradient(
-      cx - sphereRadius * 0.28,
-      cy - sphereRadius * 0.3,
-      sphereRadius * 0.08,
-      cx,
-      cy,
-      sphereRadius * 1.04
+    // 2. Icosaedro externo (wireframe 3D)
+    const outerR = 108 + Math.sin(time * 1.3) * 3 + energy * 14;
+    const rotY1 = time * 0.32 * speedMul;
+    const rotX1 = 0.42 + time * 0.18 * speedMul;
+    drawPolyhedron(
+      ctx, ICO_VERTS, ICO_EDGES,
+      Math.cos(rotX1), Math.sin(rotX1),
+      Math.cos(rotY1), Math.sin(rotY1),
+      cx, cy, outerR, rgb, 1, 1.4
     );
-    glassBody.addColorStop(0, `rgba(255, 255, 255, ${0.24 + energy * 0.12})`);
-    glassBody.addColorStop(0.36, `rgba(${r}, ${g}, ${b}, ${0.2 + energy * 0.2})`);
-    glassBody.addColorStop(0.82, 'rgba(3, 12, 30, 0.58)');
-    glassBody.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.55)`);
-    ctx.fillStyle = glassBody;
-    ctx.fillRect(cx - sphereRadius, cy - sphereRadius, sphereRadius * 2, sphereRadius * 2);
 
-    // 3. Internal audio-reactive plasma core using precomputed trig tables
-    const innerRadius = sphereRadius * (0.46 + energy * 0.22);
+    // 3. Octaedro interno contra-rotativo (camada profunda)
+    const innerR = outerR * 0.52;
+    const rotY2 = -time * 0.55 * speedMul + 1.2;
+    const rotX2 = -0.3 + time * 0.24 * speedMul;
+    drawPolyhedron(
+      ctx, OCT_VERTS, OCT_EDGES,
+      Math.cos(rotX2), Math.sin(rotX2),
+      Math.cos(rotY2), Math.sin(rotY2),
+      cx, cy, innerR, rgb, 0.55, 1.1
+    );
+
+    // 4. Emblema central: hexágono giratório + núcleo pulsante
+    const emblemR = 30 + energy * 9 + Math.sin(time * 2.2) * 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(time * 0.5 * speedMul);
     ctx.beginPath();
-    for (let i = 0; i <= PLASMA_POINTS; i++) {
-      const idx = i % PLASMA_POINTS;
-      const angle = PLASMA_ANGLES[idx];
-      const bin = spectrum[idx % spectrum.length] || 0;
-      const wave =
-        Math.sin(angle * 3 + time * 3.2) * (3 + energy * 10) +
-        Math.cos(angle * 5 - time * 2.4) * (2 + energy * 8);
-      const rad = innerRadius + wave + bin * 22;
-      const x = cx + PLASMA_COS[idx] * rad;
-      const y = cy + PLASMA_SIN[idx] * rad;
+    for (let i = 0; i <= 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const x = Math.cos(a) * emblemR;
+      const y = Math.sin(a) * emblemR;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.closePath();
+    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.65 + energy * 0.3})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
 
-    const plasmaGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, innerRadius + 24);
-    plasmaGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-    plasmaGrad.addColorStop(0.42, `rgba(${r}, ${g}, ${b}, 0.85)`);
-    plasmaGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.04)`);
-    ctx.fillStyle = plasmaGrad;
-    ctx.fill();
-
-    // 4. Curved 3D specular glass reflection
+    // Pentágono interno do emblema (contra-rotação)
     ctx.save();
-    ctx.translate(cx - sphereRadius * 0.34, cy - sphereRadius * 0.36);
-    ctx.rotate(-0.6);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.translate(cx, cy);
+    ctx.rotate(-time * 0.8 * speedMul);
     ctx.beginPath();
-    ctx.ellipse(0, 0, sphereRadius * 0.4, sphereRadius * 0.18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.restore();
-
-    // 5. Crisp neon Fresnel rim + rotating telemetry arc
-    ctx.beginPath();
-    ctx.arc(cx, cy, sphereRadius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.55 + energy * 0.35})`;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, sphereRadius + 7, time * 0.9, time * 0.9 + Math.PI * 0.65);
-    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.72)`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, sphereRadius + 7, time * 0.9 + Math.PI, time * 0.9 + Math.PI * 1.65);
-    ctx.stroke();
-
-    // 5b. Lightweight orbiting holographic micro-particles
-    const pCount = 14;
-    for (let i = 0; i < pCount; i++) {
-      const pAngle = time * (0.45 + (i % 3) * 0.18) + i * 0.45;
-      const pDist = sphereRadius + 22 + (i % 4) * 11 + energy * 16;
-      const px = cx + Math.cos(pAngle) * pDist;
-      const py = cy + Math.sin(pAngle) * pDist;
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.35 + (i % 2) * 0.4})`;
-      ctx.beginPath();
-      ctx.arc(px, py, 1.5 + (i % 2) * 0.8, 0, Math.PI * 2);
-      ctx.fill();
+    for (let i = 0; i <= 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const x = Math.cos(a) * emblemR * 0.62;
+      const y = Math.sin(a) * emblemR * 0.62;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.28 + energy * 0.3})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
 
-    // 6. Radial neon frequency ticks
-    const tickBase = sphereRadius + 14;
-    const isThinking = this.currentState === 'thinking' || this.currentState === 'searching';
-    const rotSpeed = this.currentState === 'searching' ? 1.1 : 0.2;
-    ctx.lineWidth = 2.2;
+    // Núcleo pulsante central
+    const corePulse = 4 + energy * 12 + Math.sin(time * 3.4) * (1.5 + energy * 3);
+    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, corePulse * 2.4);
+    coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    coreGrad.addColorStop(0.4, `rgba(${r}, ${g}, ${b}, 0.8)`);
+    coreGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, corePulse * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Anel de ticks de telemetria ao redor
+    const tickBase = haloRadius * 0.92;
+    ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     for (let i = 0; i < TICK_COUNT; i++) {
-      const angle = (i / TICK_COUNT) * Math.PI * 2 + time * rotSpeed;
+      const angle = (i / TICK_COUNT) * Math.PI * 2 + time * 0.12;
       const cosA = Math.cos(angle);
       const sinA = Math.sin(angle);
       const bin = spectrum[i % spectrum.length] || 0;
-      const thinkBoost = isThinking ? Math.abs(Math.sin(time * 5 + i)) * 10 : 0;
-      const len = 3 + bin * 34 + thinkBoost;
+      const thinkBoost = isThinking ? Math.abs(Math.sin(time * 5 + i)) * 8 : 0;
+      const len = 3 + bin * 30 + thinkBoost;
 
       ctx.beginPath();
       ctx.moveTo(cx + cosA * tickBase, cy + sinA * tickBase);
       ctx.lineTo(cx + cosA * (tickBase + len), cy + sinA * (tickBase + len));
-      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.32 + bin * 0.68})`;
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.30 + bin * 0.6})`;
       ctx.stroke();
+    }
+
+    // 6. Micro-partículas orbitais
+    const pCount = 12;
+    for (let i = 0; i < pCount; i++) {
+      const pAngle = time * (0.4 + (i % 3) * 0.16) + i * 0.55;
+      const pDist = haloRadius * 0.82 + (i % 4) * 10 + energy * 14;
+      const px = cx + Math.cos(pAngle) * pDist;
+      const py = cy + Math.sin(pAngle) * pDist;
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.3 + (i % 2) * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.4 + (i % 2) * 0.7, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

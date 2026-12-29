@@ -11,9 +11,22 @@ function filterSessionHistoryByTopic(sessionHistory, topic) {
   }
 }
 
-export function createToolExecutor({ workspace, memory }) {
+/**
+ * Despachante unificado das ferramentas do sistema.
+ * Recebe os controllers MVC e traduz chamadas de Tool Calling (Gemini/Groq)
+ * ou de detecção de intenção (fallback) para as ações de domínio.
+ */
+export function createToolExecutor({
+  workspace,
+  memory,
+  systemController,
+  weatherController,
+  timerController,
+  documentController
+}) {
   return async function executeSystemTool(name, args = {}, sessionHistory = null) {
     switch (name) {
+      /* ---------- Núcleo existente ---------- */
       case 'obter_data_hora': {
         const now = getBrasiliaNow();
         return {
@@ -37,8 +50,16 @@ export function createToolExecutor({ workspace, memory }) {
         if (Array.isArray(sessionHistory)) sessionHistory.length = 0;
         return res;
       }
+
+      /* ---------- Workspace / documentos ---------- */
       case 'create_document':
-        return workspace.createDocument(args);
+        return await documentController.criarDocumento({
+          filename: args.filename,
+          content: args.content,
+          folder: args.folder
+        });
+      case 'criar_documento':
+        return await documentController.criarDocumento(args);
       case 'create_folder':
         return workspace.createFolder(args.folder_path || args.folder || args.name);
       case 'list_files':
@@ -54,6 +75,39 @@ export function createToolExecutor({ workspace, memory }) {
         });
       case 'clear_workspace':
         return workspace.clearWorkspace({ authorized: args.authorized });
+
+      /* ---------- Sistema operacional ---------- */
+      case 'abrir_aplicativo_ou_site':
+      case 'open_app_or_site':
+        return await systemController.abrirAplicativoOuSite(args);
+      case 'tirar_print':
+      case 'take_screenshot':
+        return await systemController.tirarPrint();
+      case 'consultar_clima':
+      case 'get_weather':
+        return await weatherController.consultarClima(args);
+      case 'criar_timer':
+      case 'create_timer':
+        return await timerController.criarTimer(args);
+      case 'listar_timers':
+      case 'list_timers':
+        return await timerController.listarTimers();
+      case 'cancelar_timer':
+      case 'cancel_timer':
+        return await timerController.cancelarTimer(args);
+      case 'ler_clipboard':
+      case 'read_clipboard':
+        return await systemController.lerClipboard();
+      case 'escrever_clipboard':
+      case 'write_clipboard':
+        return await systemController.escreverClipboard(args);
+      case 'status_bateria':
+      case 'battery_status':
+        return await systemController.statusBateria();
+      case 'bloquear_tela':
+      case 'lock_screen':
+        return await systemController.bloquearTela();
+
       default:
         throw new Error(`Ferramenta desconhecida: ${name}`);
     }

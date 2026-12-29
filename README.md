@@ -1,139 +1,206 @@
-# 🤖 J.A.R.V.I.S. — Assistente Pessoal Neural de Voz
+# J.A.R.V.I.S. — Assistente Pessoal de Voz
 
-**👨‍💻 Autor:** José Carlos Candido
+Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com interface HUD futurista em Liquid Glass neon, controle do sistema operacional, clima em tempo real, timers persistentes e geração de documentos PDF/DOCX.
 
-Projeto completo de um assistente pessoal de voz em tempo real inspirado no **J.A.R.V.I.S.**, organizado em **arquitetura MVC (Model-View-Controller)**, rodando no navegador com interface futurista em **Liquid Glass 3D**, ondas de áudio bidirecionais a 60fps, monitor real de hardware (CPU, GPU e RAM), relógio sincronizado no fuso de Brasília (`America/Sao_Paulo`), pesquisa em tempo real na internet, criação/gestão de documentos em rede local (Wi-Fi), análise multimodal de arquivos e memória persistente entre sessões.
+**Multiplataforma:** Windows e Linux (qualquer distribuição).
+**Portátil:** nenhum caminho fixo, nenhuma dependência de OneDrive ou pastas pessoais — tudo resolvido dinamicamente via `process.platform`, `os.homedir()`, variáveis de ambiente e utilitários do sistema.
 
 ---
 
-## 🛠️ 1. Arquitetura MVC e Estrutura de Pastas
+## Funcionalidades
 
-```text
+### Voz e IA (arquitetura híbrida)
+- **Gemini Live/API** como provedor principal (voz em tempo real).
+- **Fallback silencioso** para Groq e Hugging Face quando o Gemini está indisponível.
+- Tool Calling registrado em todos os provedores + detecção de intenção no backend (`intentService.js`) como rede de segurança.
+- Imersão: o assistente nunca revela qual modelo está em uso.
+
+### Controle do sistema (Windows e Linux)
+- **Abrir sites** — sempre no **Brave** (Windows: detecta via `ProgramFiles`/`LOCALAPPDATA`; Linux: `brave-browser`, `brave`, Flatpak, Snap).
+- **Abrir aplicativos** — mapeamento de apelidos em `JARVIS_Server/config/appsConfig.js` (VS Code, Bloco de Notas, Calculadora, Explorador, Terminal etc.).
+- **Print / captura de tela** — salva `.png` com data/hora na pasta Imagens do usuário (`JARVIS_Print_AAAA-MM-DD_HH-MM-SS.png`).
+- **Status da bateria** — porcentagem e se está na tomada/carregando.
+- **Área de transferência** — ler e copiar textos.
+- **Bloquear tela** — somente quando pedido explicitamente.
+
+### Clima em tempo real
+- API gratuita **Open-Meteo** (sem chave de API), com geocodificação em português e cache de 10 minutos.
+- Widget flutuante translúcido no HUD com cidade, ícone, temperatura, sensação térmica, umidade, chance de chuva e previsão dos próximos dias. Fecha com `X` e some suavemente.
+
+### Timers persistentes
+- Timers reais em segundos/minutos/horas, salvos em `JARVIS_Server/timers/timers.json` (sobrevivem a reinício do servidor).
+- Alerta visual neon + som suave + aviso por voz ao zerar.
+- Listar e cancelar timers por voz ou pela API.
+
+### Documentos
+- `JARVIS_Workspace/` para tudo que o assistente criar a pedido.
+- Formatos: `.txt`, `.md`, `.csv`, `.json`, `.html`, **`.pdf`** (pdfkit) e **`.docx`** (docx) com título, data/hora, formatação e listas.
+- A lista do painel lateral atualiza imediatamente.
+
+### Interface (Liquid Glass neon — tema Orquídea)
+- Fundo abissal roxo-preto com **aurora neon animada**, grade holográfica, vinheta e orbes de luz flutuantes.
+- **Deriva de cor contínua:** violeta → fúcsia → magenta em ciclo de ~40s em toda a UI (via `@property` + variáveis RGB animadas).
+- Cards com `backdrop-filter: blur(24px)`, bordas de 1px translúcidas e reflexo especular que varre os painéis.
+- **Núcleo wireframe 3D:** icosaedro + octaedro contra-rotativos + emblema hexagonal central, tudo reativo ao áudio (canvas 2D com projeção 3D real).
+- Estados com cores próprias: pronto=violeta, ouvindo=esmeralda, pensando=âmbar, consultando=cyan, falando=rosa.
+- **Legendas fixas em 2 linhas:** última fala do usuário (`VOCÊ`) e última resposta do J.A.R.V.I.S., sempre visíveis e substituídas a cada novo turno — sem esticar a página.
+- Transcrição forçada em **pt-BR** (`languageCodes`) para melhor reconhecimento de nomes próprios; captura de áudio em 16kHz nativo (resample de alta qualidade do navegador).
+- Widgets: relógio BRT, clima (canto superior esquerdo, fixo), alerta de timer e indicadores CPU/GPU/RAM.
+
+---
+
+## Estrutura do projeto (MVC)
+
+```
 Assistente pessoal/
-├── server.js                          # Ponto de entrada enxuto: inicializa Express, rotas e WebSocket
+├── server.js                  # Bootstrap: Express + WebSocket + sessionHub
 ├── package.json
-├── Iniciar_JARVIS.bat                 # Atalho de inicialização rápida no Windows
-├── .env / .env.example / .gitignore
-├── README.md
-│
-├── src/                               # Núcleo do Back-end (MVC)
+├── .env                       # Chaves de API (NUNCA commitar)
+├── .env.example
+├── Iniciar_JARVIS.bat         # Atalho Windows
+├── Iniciar_JARVIS.sh          # Atalho Linux
+├── JARVIS_Server/             # Dados e configurações internas (ignorado no git)
 │   ├── config/
-│   │   ├── env.js                     # Variáveis de ambiente, portas e caminhos do sistema
-│   │   └── jarvisPrompt.js            # System Prompt, hierarquia de regras e definição de ferramentas
-│   │
-│   ├── models/                        # M — Modelos de Dados, Estado, Persistência e Hardware
-│   │   ├── memoryModel.js             # Memória permanente, logs internos, compactação ~60% e compressão Brotli
-│   │   ├── workspaceModel.js          # CRUD seguro e exclusão autorizada em JARVIS_Workspace/
-│   │   └── hardwareModel.js           # Leitura real de CPU, RAM e GPU do sistema operacional
-│   │
-│   ├── services/                      # Serviços de Domínio Reutilizáveis
-│   │   ├── timeSyncService.js         # Sincronização externa gratuita em America/Sao_Paulo (UTC-3)
-│   │   ├── webSearchService.js        # Google News RSS (PT-BR), DuckDuckGo, Wikipedia e leitura de páginas
-│   │   ├── fileAnalyzerService.js     # Validação de upload (5 arq / 20 MB), extração DOCX/CSV e visão multimodal
-│   │   └── aiRouterService.js         # Transcrição (STT), roteamento e fallback silencioso com cooldown
-│   │
-│   └── controllers/                   # C — Controladores HTTP e WebSocket
-│       ├── apiController.js           # Rotas /api/info, /api/time, /api/telemetry, /api/files, /api/download
-│       ├── uploadController.js        # Middleware Multer e rota POST /api/analyze-upload
-│       ├── toolController.js          # Despachante unificado das ferramentas do sistema
-│       └── jarvisSocketController.js  # Ciclo WebSocket /ws/jarvis, voz em tempo real, VAD e telemetria
-│
-└── public/                            # V — View (HUD Holográfico Liquid Glass 3D)
-    ├── index.html                     # Estrutura principal do HUD e painel Workspace fixo
-    ├── css/
-    │   ├── main.css                   # Ponto de entrada CSS
-    │   ├── tokens.css                 # Paleta neon por estado, scanline e utilitários Liquid Glass 3D
-    │   ├── hud-layout.css             # Topbar, telemetria de hardware, relógio e grid responsivo
-    │   ├── reactor.css                # Anéis orbitais 3D, cantoneiras HUD, botão de voz e legendas
-    │   └── panel.css                  # Painel lateral fixo, upload drag-and-drop e feedback visual
-    └── js/
-        ├── app.js                     # Orquestrador principal da View
-        ├── audio/
-        │   ├── audio-io.js            # Captura, fila de reprodução 24 kHz e voz TTS unificada pt-BR
-        │   └── pcm-capture-worklet.js # AudioWorklet 16 kHz PCM16 em pacotes de 20 ms
-        ├── hud/
-        │   ├── reactor-ui.js          # Esfera 3D translúcida, arcos, partículas e ondas a 60fps
-        │   └── workspace-panel.js     # Explorador da JARVIS_Workspace, rede Wi-Fi e histórico
-        ├── upload/
-        │   └── upload-manager.js      # Drag-and-drop, miniaturas e validação de 5 arquivos / 20 MB
-        └── network/
-            └── ws-client.js           # Cliente WebSocket (/ws/jarvis)
+│   │   └── appsConfig.js      # Mapeamento de apps, sites e caminhos do Brave (Win/Linux)
+│   ├── memory/                # Memória persistente do assistente
+│   ├── timers/timers.json     # Timers ativos persistidos
+│   └── logs/
+├── JARVIS_Workspace/          # Documentos gerados a pedido (ignorado no git)
+├── public/                    # View
+│   ├── index.html
+│   └── css/ js/
+└── src/
+    ├── config/
+    │   ├── env.js             # Carrega .env e resolve caminhos
+    │   └── jarvisPrompt.js    # System prompt unificado + TOOL_SPECS
+    ├── models/                # Regras de dados, persistência, APIs externas
+    │   ├── documentModel.js   # PDF/DOCX/TXT/MD/CSV/JSON/HTML
+    │   ├── hardwareModel.js
+    │   ├── memoryModel.js
+    │   ├── systemControlModel.js  # apps, sites/Brave, print, bateria, clipboard, lock
+    │   ├── timerModel.js      # timers persistentes
+    │   ├── weatherModel.js    # Open-Meteo + cache
+    │   └── workspaceModel.js
+    ├── controllers/           # Orquestração (rotas/WS/tool calling → models)
+    │   ├── documentController.js
+    │   ├── jarvisSocketController.js
+    │   ├── systemController.js
+    │   ├── timerController.js
+    │   ├── toolController.js  # Dispatcher único de tools
+    │   └── weatherController.js
+    ├── routes/
+    │   ├── apiRoutes.js       # /api/info, /api/timers, /api/download, /api/tools/*
+    │   └── uploadRoutes.js    # Upload/análise de arquivos
+    └── services/
+        ├── aiRouterService.js     # Gemini → Groq → Hugging Face
+        ├── fileAnalyzerService.js
+        ├── intentService.js       # Detecção de intenção (fallback)
+        ├── sessionHub.js          # Broadcast de eventos via WebSocket
+        ├── timeSyncService.js
+        └── webSearchService.js
 ```
 
 ---
 
-## ⚙️ 2. O Que Cada Camada Faz
+## Instalação e execução
 
-### 📦 `src/config/` (Configuração)
-- **`env.js`** — Centraliza portas, chaves lidas do `.env` e caminhos absolutos (`JARVIS_Workspace/`, `JARVIS_Server/`, `public/`), além dos perfis de voz em tempo real.
-- **`jarvisPrompt.js`** — Define a personalidade do J.A.R.V.I.S., regras de conformidade e imersão contínua, e declara todas as ferramentas (`create_document`, `create_folder`, `list_files`, `read_document`, `append_to_document`, `delete_item`, `clear_workspace`, `forget_memory`, `clear_all_memory`, `obter_data_hora`, `pesquisar_web`, `ler_pagina_web`).
+### Pré-requisitos (ambos os sistemas)
+- **Node.js 18+** (recomendado 20+)
+- Navegador **Brave** instalado (para abrir sites por voz; se ausente, sites caem no navegador padrão via `xdg-open`/`start brave`)
+- Chaves de API no `.env` (veja `.env.example`) — pelo menos uma para o Gemini; Groq/Hugging Face são opcionais e servem de fallback
 
-### 🧱 `src/models/` (Models)
-- **`memoryModel.js`** — Gerencia `JARVIS_Server/memory/` e `JARVIS_Server/logs/` com serialização compacta de colunas, autocompactação automática de ~60% ao atingir o limite de tamanho, compressão em bloco com Brotli assíncrono, proteção contra leitura direta e migração automática na inicialização.
-- **`workspaceModel.js`** — Cria, lista, lê, acrescenta e apaga (somente com autorização explícita) arquivos e subpastas exclusivamente dentro de `JARVIS_Workspace/`.
-- **`hardwareModel.js`** — Coleta uso real de **CPU**, **RAM** (via `os`) e **GPU** (via `nvidia-smi` ou contadores de desempenho 3D do Windows).
+### Windows
+```bat
+:: 1. Clone ou copie o projeto para qualquer pasta
+:: 2. Instale as dependências
+npm install
 
-### 🔧 `src/services/` (Services)
-- **`timeSyncService.js`** — Sincroniza o `offset` de tempo a cada 30 minutos com APIs externas gratuitas travadas em `America/Sao_Paulo` (UTC-3).
-- **`webSearchService.js`** — Motor de busca gratuito multi-fonte com `cheerio` (Google News RSS PT-BR para notícias, DuckDuckGo HTML/Instant Answer, Wikipedia PT e `lerPaginaWeb`), limpeza automática de datas/ruídos, cache de 3 minutos e classificador de intenção no backend.
-- **`fileAnalyzerService.js`** — Valida até 5 arquivos / 20 MB totais, extrai texto de `.docx` (`mammoth`) e `.csv`, e analisa imagens e `.pdf` de forma multimodal.
-- **`aiRouterService.js`** — Executa transcrição de voz (STT) e fallback silencioso entre provedores de linguagem com controle automático de cooldown.
+:: 3. Configure o .env
+copy .env.example .env
+:: edite .env com suas chaves
 
-### 🎮 `src/controllers/` (Controllers)
-- **`apiController.js`** — Expõe `/api/info`, `/api/time`, `/api/telemetry`, `/api/files`, `/api/download` e `/api/tools/execute`.
-- **`uploadController.js`** — Configura o `multer` e processa `POST /api/analyze-upload`, injetando os arquivos analisados na sessão de voz ativa.
-- **`toolController.js`** — Despacha as chamadas de ferramentas para `WorkspaceModel`, `MemoryModel`, `timeSyncService` e `webSearchService`.
-- **`jarvisSocketController.js`** — Gerencia o WebSocket `/ws/jarvis`, alternando silenciosamente entre áudio bidirecional em tempo real e o pipeline de fallback (VAD → STT → busca web → LLM → TTS), além de enviar telemetria real de hardware a cada 1,8s.
+:: 4. Execute
+npm start
+:: ou dê dois cliques em Iniciar_JARVIS.bat
+```
+Abra `http://localhost:3000` no navegador.
+
+### Linux
+```bash
+# 1. Pré-requisitos do sistema
+sudo apt update   # Debian/Ubuntu — ajuste para sua distro
+sudo apt install -y nodejs npm git curl
+
+# Pacotes opcionais (melhoram print, clipboard e bloqueio de tela):
+sudo apt install -y wl-clipboard xclip scrot upower
+# Wayland/GNOME também aceita: grim, gnome-screenshot
+
+# 2. Instale o projeto
+cd "Assistente pessoal"
+npm install
+
+# 3. Configure o .env
+cp .env.example .env
+nano .env   # adicione suas chaves
+
+# 4. Execute
+npm start
+# ou: ./Iniciar_JARVIS.sh   (depois de: chmod +x Iniciar_JARVIS.sh)
+```
+Abra `http://localhost:3000` no navegador.
+
+> **Dica:** em distros baseadas em Arch/Fedora use o gerenciador nativo (`pacman`, `dnf`) — os nomes dos pacotes são equivalentes. Todos os comandos de sistema têm detecção automática com fallbacks; se uma ferramenta opcional não existir, o assistente avisa e segue funcionando.
 
 ---
 
-## 🖥️ 3. Como Funciona o Servidor
+## Configuração
 
-1. **⚡ Inicialização Automática:** Cria `JARVIS_Workspace/` e `JARVIS_Server/` caso não existam e inicia a sincronização de horário (`UTC-3`).
-2. **📡 Descoberta de Rede Local (Wi-Fi):** Detecta o IP local na rede e exibe no terminal e no painel lateral para abrir ou baixar documentos de `JARVIS_Workspace/` pelo celular.
-3. **🎙️ Tempo Real & Fallback:** O `server.js` conecta os Models, Services e Controllers mantendo baixa latência (chunks de `20 ms` em `16 kHz` na entrada e `24 kHz` na saída).
-
----
-
-## 🔑 4. Configuração do `.env` (`dotenv`) e Troca de IAs/Modelos
-
-> **💡 Importante:** Você **não precisa** usar exatamente os mesmos provedores ou modelos configurados originalmente. Basta adaptar o `.env` e os pontos específicos em `src/config/env.js`, `src/services/aiRouterService.js` e `src/services/fileAnalyzerService.js`.
-
-### 📄 Exemplo base de `.env` (`.env.example`)
-
-```env
-GEMINI_API_KEY=sua_chave_aqui
-GROQ_API_KEY=sua_chave_aqui
-HF_API_KEY=sua_chave_aqui
-GEMINI_LIVE_MODEL=models/gemini-3.1-flash-live-preview
-GEMINI_VOICE=Charon
+### `.env`
+```
+GEMINI_API_KEY=...        # provedor principal
+GROQ_API_KEY=...          # fallback
+HF_TOKEN=...              # fallback (opcional)
 PORT=3000
 ```
 
----
+### Adicionar sites/aplicativos
+Edite `JARVIS_Server/config/appsConfig.js`:
+- `SITES` — apelidos → URLs (sempre abrem no Brave)
+- `APPS` — apelidos → comandos Windows (`win`) e Linux (`linux`)
 
-## 💻 5. Como Instalar e Rodar no Windows
-
-1. Certifique-se de ter o **Node.js 20+** (recomendado Node 24) instalado.
-2. Copie `.env.example` para `.env` e preencha suas chaves.
-3. No PowerShell ou Prompt de Comando dentro da pasta do projeto:
-
-```powershell
-npm install
-npm start
+Exemplo:
+```js
+{ id: 'meuapp', aliases: ['meu app'],
+  win: ['start', '""', 'C:\\...\\app.exe'],
+  linux: ['meuapp'] }
 ```
 
-*(Ou dê um duplo clique em **`Iniciar_JARVIS.bat`**.)*
+---
 
-4. Abra no navegador (Chrome ou Edge):
-   - **No computador (com microfone):** `http://localhost:3000`
-   - **No celular (mesmo Wi-Fi):** use o link exibido no terminal ou no painel **REDE LOCAL (WI-FI)**.
+## Segurança
+
+- **Nenhuma chave de API está hardcoded** no código — tudo via `process.env`/`.env`.
+- `.env`, `JARVIS_Server/` (memória, logs, timers, chaves internas) e `JARVIS_Workspace/` estão no `.gitignore` e nunca devem ser commitados.
+- `appsConfig.js` é versionado (não contém segredos) — é o único arquivo de `JARVIS_Server/` permitido no git.
+- Não salve atalhos, scripts ou listas de apps dentro de `JARVIS_Workspace/` — esse diretório é exclusivo para documentos gerados.
 
 ---
 
-## 🗣️ 6. Exemplos de Comandos por Voz
+## API REST (uso interno / testes)
 
-- **Documentos e organização:** *"Jarvis, crie uma subpasta Projetos"*, *"Crie um resumo.md"*, *"Apague o arquivo resumo.md, eu autorizo"*.
-- **Horário e pesquisas na web:** *"Jarvis, que horas são agora?"*, *"Quais são as principais notícias do Brasil e do mundo hoje?"*, *"Pesquise a ficha técnica do iPhone 15 Pro"*.
-- **Análise de arquivos:** Arraste até 5 arquivos (imagens, PDF, CSV ou DOCX, máximo 20 MB) para o painel direito e pergunte por voz.
-- **Memória:** *"Jarvis, esqueça tudo sobre [assunto]"* ou *"Apague toda a sua memória"*.
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/info` | Status do servidor e sistema |
+| GET | `/api/timers` | Lista timers ativos |
+| POST | `/api/tools/execute` | Executa uma tool (`{name, args}`) |
+| GET | `/api/download?path=...` | Baixa arquivo do Workspace |
+| POST | `/api/upload` | Upload de arquivo para análise |
+| WS | `/` | Canal de voz/sessão em tempo real |
+
+---
+
+## Notas
+
+- O servidor antigo na porta 3000 pode conflitar — encerre processos `node` anteriores antes de subir a nova versão.
+- Timers persistem em `JARVIS_Server/timers/timers.json`.
+- Logs em `JARVIS_Server/logs/`.

@@ -78,6 +78,21 @@ export class JarvisSocketClient {
           return;
         }
 
+        if (msg.jarvisSpeak?.text) {
+          this.handlers.onSpeak?.(msg.jarvisSpeak.text);
+          return;
+        }
+
+        if (msg.jarvisWeather) {
+          this.handlers.onWeather?.(msg.jarvisWeather);
+          return;
+        }
+
+        if (msg.jarvisTimerAlert) {
+          this.handlers.onTimerAlert?.(msg.jarvisTimerAlert);
+          return;
+        }
+
         if (msg.serverContent) {
           this.handlers.onServerContent?.(msg.serverContent);
         }

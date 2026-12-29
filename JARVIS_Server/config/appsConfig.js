@@ -1,0 +1,186 @@
+/**
+ * J.A.R.V.I.S. — Mapeamento central de aplicativos, sites e navegador.
+ *
+ * Arquivo de configuração dedicado (fora de JARVIS_Workspace/):
+ * - Nenhum atalho, script ou lista de apps é criado dentro de JARVIS_Workspace/.
+ * - Todos os caminhos são resolvidos dinamicamente por sistema operacional
+ *   (Windows e Linux) usando variáveis de ambiente nativas — sem caminhos
+ *   fixos de usuário, OneDrive ou máquina específica.
+ */
+
+/**
+ * Sites conhecidos -> URL canônica.
+ * Novos sites podem ser adicionados livremente neste mapa.
+ */
+export const SITES = {
+  youtube: 'https://www.youtube.com',
+  'you tube': 'https://www.youtube.com',
+  google: 'https://www.google.com',
+  gmail: 'https://mail.google.com',
+  github: 'https://github.com',
+  'git hub': 'https://github.com',
+  whatsapp: 'https://web.whatsapp.com',
+  instagram: 'https://www.instagram.com',
+  facebook: 'https://www.facebook.com',
+  twitter: 'https://x.com',
+  x: 'https://x.com',
+  reddit: 'https://www.reddit.com',
+  linkedin: 'https://www.linkedin.com',
+  netflix: 'https://www.netflix.com',
+  spotify: 'https://open.spotify.com',
+  twitch: 'https://www.twitch.tv',
+  amazon: 'https://www.amazon.com.br',
+  mercado: 'https://www.mercadolivre.com.br',
+  'mercado livre': 'https://www.mercadolivre.com.br',
+  maps: 'https://maps.google.com',
+  'google maps': 'https://maps.google.com',
+  translate: 'https://translate.google.com',
+  'google tradutor': 'https://translate.google.com',
+  drive: 'https://drive.google.com',
+  'google drive': 'https://drive.google.com',
+  outlook: 'https://outlook.live.com',
+  'chat gpt': 'https://chatgpt.com',
+  chatgpt: 'https://chatgpt.com',
+  claude: 'https://claude.ai',
+  gemini: 'https://gemini.google.com',
+  'google gemini': 'https://gemini.google.com',
+  wikipedia: 'https://pt.wikipedia.org',
+  wikipédia: 'https://pt.wikipedia.org',
+  stackoverflow: 'https://stackoverflow.com',
+  'stack overflow': 'https://stackoverflow.com',
+  devin: 'https://devin.ai',
+  spotify_web: 'https://open.spotify.com'
+};
+
+/**
+ * Aplicativos comuns -> comando de execução por plataforma.
+ * - win:  string[] passado para spawn/execFile (sem shell quando possível).
+ * - linux: string[] idem. O primeiro item existente no PATH é usado;
+ *         listas internas tentam cada alternativa em ordem.
+ * Edite livremente para adicionar novos programas e apelidos.
+ */
+export const APPS = {
+  vscode: {
+    aliases: ['vscode', 'vs code', 'visual studio code', 'editor de codigo', 'editor de código'],
+    win: ['code'],
+    linux: ['code', 'codium', 'code-insiders']
+  },
+  bloco_de_notas: {
+    aliases: ['bloco de notas', 'notepad', 'editor de texto', 'texto'],
+    win: ['notepad'],
+    linux: ['gedit', 'xed', 'kate', 'mousepad', 'leafpad', 'featherpad']
+  },
+  calculadora: {
+    aliases: ['calculadora', 'calc', 'calculadora do windows'],
+    win: ['calc'],
+    linux: ['gnome-calculator', 'kcalc', 'galculator', 'xcalc', 'qalc']
+  },
+  explorador: {
+    aliases: ['explorador', 'explorador de arquivos', 'explorador de arquivos do windows', 'meus arquivos', 'pasta'],
+    win: ['explorer'],
+    // No Linux, 'xdg-open' recebe o diretório home como argumento (ver systemControlModel).
+    linux: ['nautilus', 'dolphin', 'thunar', 'pcmanfm', 'nemo', 'xdg-open']
+  },
+  arquivos: {
+    aliases: ['gerenciador de arquivos', 'navegador de arquivos', 'files'],
+    win: ['explorer'],
+    linux: ['nautilus', 'dolphin', 'thunar', 'pcmanfm', 'nemo', 'xdg-open']
+  },
+  terminal: {
+    aliases: ['terminal', 'prompt', 'console', 'cmd', 'powershell'],
+    win: ['wt'],
+    linux: ['gnome-terminal', 'konsole', 'xfce4-terminal', 'alacritty', 'kitty', 'xterm']
+  },
+  paint: {
+    aliases: ['paint', 'pintura', 'desenho'],
+    win: ['mspaint'],
+    linux: ['gimp', 'kolourpaint', 'mypaint']
+  },
+  steam: {
+    aliases: ['steam'],
+    win: ['steam'],
+    linux: ['steam']
+  },
+  spotify_app: {
+    aliases: ['spotify'],
+    win: ['spotify'],
+    linux: ['spotify']
+  },
+  discord: {
+    aliases: ['discord'],
+    win: ['discord'],
+    linux: ['discord']
+  },
+  'brave-browser': {
+    aliases: ['brave', 'navegador brave'],
+    win: ['brave'],
+    linux: ['brave-browser', 'brave']
+  }
+};
+
+/**
+ * Normaliza um texto de entrada (minúsculas, sem acentos, espaços simples)
+ * para comparação com apelidos e nomes de sites.
+ */
+export function normalizeKey(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Resolve um nome/apelido para a URL de um site conhecido.
+ * Retorna null se não houver correspondência.
+ */
+export function resolveSiteUrl(rawName) {
+  const key = normalizeKey(rawName);
+  if (!key) return null;
+  if (SITES[key]) return SITES[key];
+  // Correspondência por palavra inteira: "site youtube", "abre youtube",
+  // "google maps" etc. Evita falsos positivos (ex.: "táxi" ~ "x").
+  for (const [alias, url] of Object.entries(SITES)) {
+    const re = new RegExp(`(^|\\s)${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+    if (re.test(key)) return url;
+  }
+  return null;
+}
+
+/**
+ * Resolve um nome/apelido para a entrada de aplicativo.
+ * Retorna null se não houver correspondência.
+ */
+export function resolveApp(rawName) {
+  const key = normalizeKey(rawName);
+  if (!key) return null;
+  for (const [appId, app] of Object.entries(APPS)) {
+    const hit = app.aliases.some((a) => {
+      const alias = normalizeKey(a);
+      if (!alias) return false;
+      const re = new RegExp(`(^|\\s)${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+      return re.test(key);
+    });
+    if (hit) return { id: appId, ...app };
+  }
+  return null;
+}
+
+/**
+ * Detecta se o texto parece uma URL ou domínio (ex: "youtube.com", "github.com/x").
+ */
+export function looksLikeUrl(raw) {
+  const s = String(raw || '').trim();
+  return /^https?:\/\//i.test(s) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s);
+}
+
+/**
+ * Lista todos os apelidos de sites e apps para uso no prompt/intent detection.
+ */
+export function listKnownTargets() {
+  return {
+    sites: Object.keys(SITES),
+    apps: Object.values(APPS).flatMap((a) => a.aliases)
+  };
+}

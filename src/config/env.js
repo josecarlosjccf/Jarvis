@@ -13,6 +13,7 @@ export const ENV = {
   HF_API_KEY: process.env.HF_API_KEY,
   GEMINI_VOICE: process.env.GEMINI_VOICE || 'Charon',
   JARVIS_MEMORY_KEY: process.env.JARVIS_MEMORY_KEY,
+  JARVIS_WEATHER_CITY: process.env.JARVIS_WEATHER_CITY || 'São Paulo',
   ROOT_DIR,
   PUBLIC_DIR: path.join(ROOT_DIR, 'public'),
   WORKSPACE_DIR: path.join(ROOT_DIR, 'JARVIS_Workspace'),

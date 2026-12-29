@@ -1,14 +1,16 @@
 /**
- * Low-latency AudioWorkletProcessor: downsamples mic audio to 16kHz Int16 PCM mono in 50ms chunks.
+ * AudioWorkletProcessor: empacota áudio float32 (já em 16kHz, pois o
+ * AudioContext de captura é criado com sampleRate: 16000) em chunks
+ * Int16 PCM mono de 20ms, prontos para o Gemini Live / Whisper.
  */
 class PcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.targetSampleRate = 16000;
-    this.chunkSamples = 320; // 20ms at 16kHz (WebRTC-grade low latency)
+    this.chunkSamples = 320; // 20ms @ 16kHz
     this.buffer = new Int16Array(this.chunkSamples);
     this.writeIndex = 0;
-    this.phase = 0;
+    this.sumSq = 0;
+    this.sampleCount = 0;
   }
 
   process(inputs) {
@@ -18,37 +20,25 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
     }
 
     const channel = input[0];
-    const len = channel.length;
-    const ratio = sampleRate / this.targetSampleRate;
-
-    let sumSq = 0;
-    for (let i = 0; i < len; i++) {
+    for (let i = 0; i < channel.length; i++) {
       const v = channel[i];
-      sumSq += v * v;
-    }
-    const rms = Math.sqrt(sumSq / len);
+      this.sumSq += v * v;
+      this.sampleCount++;
 
-    while (this.phase < len) {
-      const idx = Math.floor(this.phase);
-      const frac = this.phase - idx;
-      const s0 = channel[idx];
-      const s1 = idx + 1 < len ? channel[idx + 1] : s0;
-      const sample = s0 + (s1 - s0) * frac;
-
-      const clamped = sample < -1 ? -1 : sample > 1 ? 1 : sample;
+      const clamped = v < -1 ? -1 : v > 1 ? 1 : v;
       this.buffer[this.writeIndex++] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
 
       if (this.writeIndex >= this.chunkSamples) {
         const out = this.buffer;
-        this.buffer = new Int16Array(this.chunkSamples);
+        const rms = this.sampleCount > 0 ? Math.sqrt(this.sumSq / this.sampleCount) : 0;
         this.port.postMessage({ pcmBuffer: out.buffer, rms }, [out.buffer]);
+        this.buffer = new Int16Array(this.chunkSamples);
         this.writeIndex = 0;
+        this.sumSq = 0;
+        this.sampleCount = 0;
       }
-
-      this.phase += ratio;
     }
 
-    this.phase -= len;
     return true;
   }
 }

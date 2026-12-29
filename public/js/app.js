@@ -1,6 +1,8 @@
 import { AudioIO, arrayBufferToBase64 } from './audio/audio-io.js';
 import { ReactorUI } from './hud/reactor-ui.js';
 import { WorkspacePanel } from './hud/workspace-panel.js';
+import { WeatherWidget } from './hud/weather-widget.js';
+import { TimerAlert } from './hud/timer-alert.js';
 import { UploadManager } from './upload/upload-manager.js';
 import { JarvisSocketClient } from './network/ws-client.js';
 
@@ -37,6 +39,8 @@ function renderHardwareTelemetry(t) {
 
 const reactorUI = new ReactorUI();
 const workspacePanel = new WorkspacePanel();
+const weatherWidget = new WeatherWidget();
+const timerAlert = new TimerAlert();
 
 const audioIO = new AudioIO({
   onMicChunk: (pcmBuffer) => {
@@ -110,6 +114,21 @@ const socketClient = new JarvisSocketClient({
   },
   onFallbackSpeak: (text) => {
     audioIO.speakWithUnifiedTts(text);
+  },
+  onSpeak: (text) => {
+    audioIO.speakWithUnifiedTts(text);
+  },
+  onWeather: (data) => {
+    weatherWidget.show(data);
+  },
+  onTimerAlert: (alert) => {
+    audioIO.playChime();
+    timerAlert.show(alert?.label);
+    workspacePanel.addAction({
+      tool: 'timer_alert',
+      result: { message: `Timer${alert?.label ? ` de ${alert.label}` : ''} concluído.` },
+      timestamp: new Date().toISOString()
+    });
   },
   onServerContent: (sc) => {
     if (sc.interrupted) {

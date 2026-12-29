@@ -16,7 +16,10 @@ const uploadMiddleware = multer({
   }
 });
 
-export function createUploadRouter({ aiRouter, activeSessions }) {
+/**
+ * Rota de upload/análise multimodal de arquivos.
+ */
+export function createUploadRouter({ aiRouter, hub }) {
   const router = express.Router();
 
   router.post('/analyze-upload', (req, res) => {
@@ -48,9 +51,7 @@ export function createUploadRouter({ aiRouter, activeSessions }) {
           aiRouter
         });
 
-        for (const injectFn of activeSessions) {
-          injectFn({ processedFiles, analysis, userPrompt });
-        }
+        hub.notifyUpload({ processedFiles, analysis, userPrompt });
 
         res.json({
           success: true,

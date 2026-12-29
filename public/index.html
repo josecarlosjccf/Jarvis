@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Michroma&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/main.css" />
@@ -62,12 +62,32 @@
     </div>
   </header>
 
+  <!-- Widget flutuante de Clima (fora do fluxo do palco — nunca sobrepõe o painel) -->
+  <div class="weather-widget liquid-glass" id="weatherWidget" hidden>
+    <button class="weather-close" id="weatherClose" type="button" aria-label="Fechar widget de clima">✕</button>
+    <div class="weather-head">
+      <span class="weather-icon" id="weatherIcon">⛅</span>
+      <div class="weather-loc">
+        <span class="weather-city" id="weatherCity">—</span>
+        <span class="weather-cond" id="weatherCond"></span>
+      </div>
+      <div class="weather-temp"><span id="weatherTemp">--°</span></div>
+    </div>
+    <div class="weather-meta">
+      <span>Sensação <b id="weatherFeels">--°</b></span>
+      <span>Umidade <b id="weatherHum">--%</b></span>
+      <span>Chuva <b id="weatherPrecip">--%</b></span>
+    </div>
+    <div class="weather-days" id="weatherDays"></div>
+  </div>
+
   <!-- Main 2-Column Layout: Left Balanced Core Stage + Permanent Right Workspace -->
   <main class="hud-layout">
     <section class="core-stage">
       <div class="hud-corners" aria-hidden="true">
         <span></span><span></span><span></span><span></span>
       </div>
+
       <!-- 3D Liquid Glass Core Sphere + 3D Orbital Rings -->
       <div class="reactor-wrapper" id="reactorWrapper" data-state="standby">
         <canvas id="coreCanvas" width="560" height="560"></canvas>
@@ -88,16 +108,9 @@
         <canvas id="waveCanvas" width="640" height="76"></canvas>
       </div>
 
-      <!-- Real-Time Subtitles -->
+      <!-- Real-Time Subtitles (feed fixo de 4 linhas) -->
       <div class="subtitle-stage liquid-glass" id="transcriptBox" aria-live="polite">
-        <div class="subtitle-line user-line" id="userTranscriptLine" hidden>
-          <span class="tag">VOCÊ</span>
-          <span class="text" id="userTranscriptText"></span>
-        </div>
-        <div class="subtitle-line jarvis-line" id="jarvisTranscriptLine" hidden>
-          <span class="tag">J.A.R.V.I.S.</span>
-          <span class="text" id="jarvisTranscriptText"></span>
-        </div>
+        <div class="transcript-feed" id="transcriptFeed"></div>
       </div>
 
       <!-- Liquid Glass Voice Control -->
@@ -112,6 +125,19 @@
           <span id="micBtnLabel">INICIAR CONVERSA</span>
         </button>
         <p class="mic-hint" id="micHint">Toque para falar com o J.A.R.V.I.S.</p>
+      </div>
+
+      <!-- Alerta futurista de Timer concluído -->
+      <div class="timer-alert" id="timerAlert" hidden>
+        <div class="timer-alert-box liquid-glass">
+          <span class="timer-alert-pulse" aria-hidden="true"></span>
+          <span class="timer-alert-icon">⏱</span>
+          <div class="timer-alert-text">
+            <strong>TIMER CONCLUÍDO</strong>
+            <span id="timerAlertLabel">Timer finalizado</span>
+          </div>
+          <button class="timer-alert-close" id="timerAlertClose" type="button" aria-label="Dispensar">✕</button>
+        </div>
       </div>
     </section>
 

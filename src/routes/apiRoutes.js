@@ -36,7 +36,10 @@ export function getLocalNetworkUrls() {
   return candidates;
 }
 
-export function createApiRouter({ workspace, hardware, executeSystemTool }) {
+/**
+ * Rotas REST da View (front-end) e utilitários internos.
+ */
+export function createApiRouter({ workspace, hardware, executeSystemTool, timerController, weatherController }) {
   const router = express.Router();
 
   router.get('/info', (_req, res) => {
@@ -46,7 +49,8 @@ export function createApiRouter({ workspace, hardware, executeSystemTool }) {
       networkUrls,
       primaryNetworkUrl: networkUrls[0]?.url || `http://localhost:${ENV.PORT}`,
       workspacePath: ENV.WORKSPACE_DIR,
-      voice: ENV.GEMINI_VOICE
+      voice: ENV.GEMINI_VOICE,
+      platform: process.platform
     });
   });
 
@@ -78,6 +82,24 @@ export function createApiRouter({ workspace, hardware, executeSystemTool }) {
       res.download(workspace.resolveSafePath(relPath));
     } catch (err) {
       res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.get('/timers', (_req, res) => {
+    try {
+      res.json(timerController.snapshot());
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  router.get('/weather', async (req, res) => {
+    try {
+      const cidade = typeof req.query.city === 'string' ? req.query.city : undefined;
+      const data = await weatherController.consultarClima({ cidade });
+      res.status(data.success ? 200 : 502).json(data);
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
     }
   });
 

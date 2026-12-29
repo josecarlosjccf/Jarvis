@@ -8,8 +8,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 32px;
-  background: linear-gradient(180deg, rgba(2, 6, 15, 0.78) 0%, rgba(2, 6, 15, 0) 100%);
+  padding: 14px 30px;
+  background: linear-gradient(180deg, rgba(2, 0, 10, 0.78) 0%, rgba(2, 0, 10, 0.30) 70%, rgba(2, 0, 10, 0) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   pointer-events: none;
 }
 
@@ -34,15 +36,19 @@
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 12px;
+  padding: 6px 13px;
   border-radius: var(--radius-pill);
-  transition: transform 0.12s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(var(--neon-rgb), 0.14);
+  transition: transform 0.15s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .hw-telemetry.speaking {
-  border-color: rgba(0, 180, 255, 0.65);
-  box-shadow: 0 0 calc(14px + var(--speak-energy) * 20px) rgba(0, 180, 255, 0.38);
-  transform: scale(calc(1 + var(--speak-energy) * 0.03));
+  border-color: rgba(var(--active-rgb), 0.6);
+  box-shadow:
+    0 0 calc(14px + var(--speak-energy) * 22px) rgba(var(--active-rgb), 0.35),
+    inset 0 1px 0 var(--glass-highlight);
+  transform: scale(calc(1 + var(--speak-energy) * 0.025));
 }
 
 .hw-metric {
@@ -53,18 +59,19 @@
 
 .hw-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.1em;
   color: var(--text-muted);
 }
 
 .hw-bar {
-  width: 34px;
+  width: 36px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 .hw-fill {
@@ -72,6 +79,7 @@
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--active-color), #ffffff);
+  box-shadow: 0 0 8px rgba(var(--active-rgb), 0.8);
   transition: width 0.45s ease;
 }
 
@@ -82,8 +90,8 @@
 .hw-val {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.64rem;
-  color: #e4f7ff;
-  min-width: 28px;
+  color: #f0e8ff;
+  min-width: 30px;
 }
 
 .brand-dot {
@@ -97,23 +105,29 @@
 
 .brand-dot.online {
   background: var(--active-color);
-  box-shadow: 0 0 14px var(--active-color), 0 0 28px rgba(var(--active-rgb), 0.55);
+  box-shadow:
+    0 0 12px var(--active-color),
+    0 0 26px rgba(var(--active-rgb), 0.6),
+    inset 0 0 3px rgba(255, 255, 255, 0.6);
 }
 
 .brand h1 {
-  font-family: 'Orbitron', sans-serif;
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: 0.28em;
-  color: #e6faff;
-  text-shadow: 0 0 18px rgba(var(--active-rgb), 0.45);
+  font-family: 'Michroma', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.34em;
+  background: linear-gradient(90deg, #ffffff 10%, var(--active-color) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 16px rgba(var(--active-rgb), 0.5));
 }
 
 .brand .subtitle {
   display: block;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
-  letter-spacing: 0.16em;
+  font-size: 0.56rem;
+  letter-spacing: 0.26em;
   color: var(--text-muted);
 }
 
@@ -131,19 +145,21 @@
   border-radius: var(--radius-pill);
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.72rem;
-  color: #d6f4ff;
+  color: #e6dbff;
 }
 
 .clock-time {
   font-weight: 600;
   letter-spacing: 0.08em;
   color: #ffffff;
+  text-shadow: 0 0 12px rgba(var(--neon-rgb), 0.5);
 }
 
 .clock-tz {
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
-  color: #00ff9d;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  color: var(--neon-emerald);
+  text-shadow: 0 0 10px rgba(52, 211, 153, 0.5);
 }
 
 .status-pill {
@@ -152,12 +168,14 @@
   gap: 8px;
   padding: 7px 15px;
   border-radius: var(--radius-pill);
-  border-color: rgba(var(--active-rgb), 0.38);
+  border-color: rgba(var(--active-rgb), 0.42);
+  background: rgba(255, 255, 255, 0.025);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.1em;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
   color: var(--active-color);
-  transition: color 0.35s ease, border-color 0.35s ease;
+  text-shadow: 0 0 12px rgba(var(--active-rgb), 0.65);
+  transition: color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 }
 
 .status-indicator {
@@ -165,11 +183,11 @@
   height: 7px;
   border-radius: 50%;
   background: var(--active-color);
-  box-shadow: 0 0 10px var(--active-color);
+  box-shadow: 0 0 10px var(--active-color), 0 0 18px rgba(var(--active-rgb), 0.5);
   animation: pulseDot 2s ease-in-out infinite;
 }
 
-/* Main 2-column grid: left stage shifted naturally left of full viewport, right Workspace always open */
+/* Main 2-column grid: palco à esquerda, Workspace fixo à direita */
 .hud-layout {
   position: relative;
   z-index: 5;

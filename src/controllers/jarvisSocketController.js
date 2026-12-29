@@ -3,6 +3,7 @@ import { ENV, GEMINI_LIVE_PROFILES } from '../config/env.js';
 import { JARVIS_SYSTEM_PROMPT, JARVIS_TOOLS_GEMINI } from '../config/jarvisPrompt.js';
 import { getBrasiliaNow } from '../services/timeSyncService.js';
 import { pesquisarWeb, shouldSearchWeb } from '../services/webSearchService.js';
+import { detectIntent } from '../services/intentService.js';
 
 function computePcm16Rms(pcmBuffer) {
   const samples = Math.floor(pcmBuffer.length / 2);
@@ -33,8 +34,8 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt) {
   };
 
   if (profile.capabilities.transcription) {
-    setup.inputAudioTranscription = {};
-    setup.outputAudioTranscription = {};
+    setup.inputAudioTranscription = { languageCodes: ['pt-BR'] };
+    setup.outputAudioTranscription = { languageCodes: ['pt-BR'] };
   }
   if (profile.capabilities.tools) {
     setup.tools = JARVIS_TOOLS_GEMINI;
@@ -61,7 +62,7 @@ export function attachJarvisWebSocket({
   hardware,
   aiRouter,
   executeSystemTool,
-  activeSessions
+  hub
 }) {
   const wss = new WebSocketServer({ server, path: '/ws/jarvis' });
 
@@ -133,7 +134,7 @@ export function attachJarvisWebSocket({
       }
     };
 
-    activeSessions.add(injectUploadContext);
+    const removeInjector = hub.addInjector(injectUploadContext);
 
     const enterFallbackMode = (reason) => {
       if (fallbackMode || clientClosed) return;
@@ -158,6 +159,36 @@ export function attachJarvisWebSocket({
 
         sendToClient({ serverContent: { inputTranscription: { text: transcript } } });
         pushHistory('user', transcript);
+
+        // Detecção de intenção local: cobre comandos de sistema, clima,
+        // timers e afins mesmo quando o LLM de fallback não tem Tool Calling.
+        const intent = detectIntent(transcript);
+        if (intent) {
+          sendToClient({ jarvisStatus: 'thinking' });
+          let intentResult;
+          try {
+            intentResult = await executeSystemTool(intent.tool, intent.args, conversationHistory);
+          } catch (err) {
+            intentResult = { success: false, error: err.message };
+          }
+          const replyText = intentResult?.success
+            ? (intentResult.message || 'Feito, senhor.')
+            : `Não consegui completar isso: ${intentResult?.error || 'erro desconhecido'}.`;
+          pushHistory('assistant', replyText);
+          sendToClient({
+            jarvisAction: {
+              id: `intent-${Date.now()}`,
+              tool: intent.tool,
+              args: intent.args,
+              result: intentResult,
+              timestamp: getBrasiliaNow().isoSaoPaulo
+            }
+          });
+          sendToClient({ serverContent: { outputTranscription: { text: replyText } } });
+          sendToClient({ jarvisFallbackSpeak: { text: replyText } });
+          sendToClient({ serverContent: { turnComplete: true } });
+          return;
+        }
 
         let turnHistory = conversationHistory;
         if (shouldSearchWeb(transcript)) {
@@ -321,7 +352,12 @@ export function attachJarvisWebSocket({
         if (msg.toolCall?.functionCalls?.length) {
           const functionResponses = [];
           for (const call of msg.toolCall.functionCalls) {
-            if (call.name === 'pesquisar_web' || call.name === 'ler_pagina_web') {
+            if (
+              call.name === 'pesquisar_web' ||
+              call.name === 'ler_pagina_web' ||
+              call.name === 'consultar_clima' ||
+              call.name === 'get_weather'
+            ) {
               sendToClient({ jarvisStatus: 'searching' });
             }
             let result;
@@ -417,7 +453,7 @@ export function attachJarvisWebSocket({
       pushHistory('assistant', currentOutputBuffer);
       currentInputBuffer = '';
       currentOutputBuffer = '';
-      activeSessions.delete(injectUploadContext);
+      removeInjector();
       if (activeWs && (activeWs.readyState === WebSocket.OPEN || activeWs.readyState === WebSocket.CONNECTING)) {
         activeWs.close();
       }

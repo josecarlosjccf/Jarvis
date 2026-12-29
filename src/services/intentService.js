@@ -1,0 +1,131 @@
+import {
+  resolveSiteUrl,
+  resolveApp,
+  looksLikeUrl,
+  normalizeKey
+} from '../../JARVIS_Server/config/appsConfig.js';
+
+/**
+ * Detector de intenção local (regex pt-BR) usado como fallback quando o
+ * modelo de IA ativo não suporta Tool Calling (ex.: Hugging Face).
+ * Retorna { tool, args } ou null.
+ */
+
+function norm(text) {
+  return normalizeKey(text);
+}
+
+function extractAfterVerb(t, verbs) {
+  const re = new RegExp(`\\b(?:${verbs})\\b[\\s,]*(?:o|a|os|as|um|uma|ai|pra mim|por favor)*[\\s,]*(.+)$`, 'i');
+  const m = t.match(re);
+  return m ? m[1].trim() : null;
+}
+
+function parseDurationSeconds(t) {
+  // Soma todas as ocorrências de "N unidade" (seg/min/h)
+  const re = /(\d+(?:[.,]\d+)?)\s*(segundos?|seg|s|minutos?|min|m|horas?|hrs?|h)\b/g;
+  let total = 0;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const n = parseFloat(m[1].replace(',', '.'));
+    const unit = m[2];
+    if (/^h/.test(unit)) total += n * 3600;
+    else if (/^m/.test(unit)) total += n * 60;
+    else total += n;
+  }
+  return total > 0 ? Math.round(total) : null;
+}
+
+function firstNumber(t) {
+  const m = t.match(/(\d{1,3})/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+export function detectIntent(rawText) {
+  const t = norm(rawText);
+  if (!t || t.length < 3) return null;
+
+  /* ---------- Bloquear tela ---------- */
+  if (/\b(bloqueia|bloquear|bloqueie|trava|travar|trancar|lock)\b/.test(t) &&
+      /\b(tela|screen|pc|computador|sessao|sessão)\b|^lock\b/.test(t)) {
+    return { tool: 'bloquear_tela', args: {} };
+  }
+
+  /* ---------- Print / captura de tela ---------- */
+  if (/\b(print|prints|screenshot|captura de tela|captura a tela|tira um print|tire um print|printa|printar|foto da tela)\b/.test(t)) {
+    return { tool: 'tirar_print', args: {} };
+  }
+
+  /* ---------- Bateria / energia ---------- */
+  if (/\b(bateria|battery|energia|tomada|carregador|esta carregando|ta carregando|no carregador)\b/.test(t)) {
+    return { tool: 'status_bateria', args: {} };
+  }
+
+  /* ---------- Área de transferência ---------- */
+  if (/\b(area de transferencia|clipboard)\b/.test(t)) {
+    if (/\b(copia|copiar|copie|guarda|salva|escreve|escrever|poe|coloca|bota|manda)\b/.test(t)) {
+      // "copia X para a área de transferência" -> extrai o trecho central
+      let payload = t
+        .replace(/\b(area de transferencia|clipboard)\b/g, ' ')
+        .replace(/\b(copia|copiar|copie|guarda|salva|escreve|escrever|poe|coloca|bota|manda|para|pra|no|na|o|a|um|uma|por favor)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return { tool: 'escrever_clipboard', args: { texto: payload } };
+    }
+    return { tool: 'ler_clipboard', args: {} };
+  }
+
+  /* ---------- Timers ---------- */
+  if (/\b(timer|timers|temporizador|contagem regressiva|cronometro|cronômetro)\b/.test(t)) {
+    if (/\b(cancela|cancelar|cancele|para|parar|pare|remove|exclui|apaga)\b/.test(t)) {
+      return { tool: 'cancelar_timer', args: {} };
+    }
+    if (/\b(lista|listar|liste|quais|mostra|mostrar|tem algum|ativos)\b/.test(t)) {
+      return { tool: 'listar_timers', args: {} };
+    }
+    const secs = parseDurationSeconds(t);
+    if (secs) {
+      const rotulo = t
+        .replace(/\b(timer|timers|temporizador|contagem regressiva|cronometro|cronômetro|cria|criar|crie|de|da|do|em|por|favor)\b/g, ' ')
+        .replace(/\d+(?:[.,]\d+)?\s*(segundos?|seg|s|minutos?|min|m|horas?|hrs?|h)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return { tool: 'criar_timer', args: { segundos: secs, rotulo: rotulo || undefined } };
+    }
+  }
+
+  /* ---------- Clima ---------- */
+  if (/\b(clima|tempo|temperatura|previsao|sensacao termica|como esta o tempo|como ta o tempo)\b/.test(t)) {
+    let cidade;
+    const cityMatch = t.match(/\b(?:em|de|para|no|na)\s+([a-zà-ú][a-zà-ú\s]{1,40})$/);
+    if (cityMatch) {
+      cidade = cityMatch[1]
+        .replace(/\b(hoje|agora|por favor|o|a|tempo|clima|previsao|amanha|semana|cidade|estado|brasil|do|da)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cidade.length < 2) cidade = undefined;
+    }
+    return { tool: 'consultar_clima', args: cidade ? { cidade } : {} };
+  }
+
+  /* ---------- Abrir site / aplicativo ---------- */
+  const openTarget = extractAfterVerb(t, 'abre|abrir|abra|open|inicia|iniciar|executa|executar|roda|rode|lança|lanca|coloca|bota|dispara');
+  if (openTarget && openTarget.length >= 2 && openTarget.length <= 80) {
+    // ignora alvos que claramente são perguntas
+    if (!/^(que|qual|quando|onde|como|por que|porque|quem)\b/.test(openTarget)) {
+      return { tool: 'abrir_aplicativo_ou_site', args: { alvo: openTarget } };
+    }
+  }
+
+  return null;
+}
+
+/** Versão "humana" do alvo para mensagens de confirmação. */
+export function describeOpenTarget(alvo) {
+  const site = resolveSiteUrl(alvo);
+  if (site) return site.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  const app = resolveApp(alvo);
+  if (app) return app.id.replace(/_/g, ' ');
+  if (looksLikeUrl(alvo)) return alvo;
+  return alvo;
+}

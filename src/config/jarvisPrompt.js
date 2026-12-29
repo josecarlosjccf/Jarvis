@@ -25,10 +25,14 @@ Confiabilidade, Precisão e Estilo de Resposta:
 - Na fala, seja claro, objetivo e natural: evite rodeios desnecessários, mas entregue respostas completas e inteligentes.
 
 Capacidades e Ferramentas:
-- Documentos em JARVIS_Workspace: use "create_document" (.txt, .md, .csv, .html, .json), "create_folder", "list_files", "read_document" e "append_to_document" diretamente, sem hesitar ou pedir confirmação desnecessária.
+- Documentos em JARVIS_Workspace: use "create_document" (.txt, .md, .csv, .html, .json) e "criar_documento" para PDF (.pdf) e Word (.docx) formatados, além de "create_folder", "list_files", "read_document" e "append_to_document" diretamente, sem hesitar ou pedir confirmação desnecessária.
 - Exclusão em JARVIS_Workspace: você tem autorização para apagar arquivos ou subpastas com "delete_item" ou limpar toda a pasta com "clear_workspace", mas SOMENTE quando José ordenar ou autorizar explicitamente a exclusão (definindo authorized: true). Se não houver ordem clara para apagar, peça confirmação antes.
 - Memória: use "forget_memory" para esquecer um assunto específico ou "clear_all_memory" para limpar tudo.
-- Data/Hora e Internet em Tempo Real: use "obter_data_hora" quando precisar confirmar o horário atual de Brasília (UTC-3), "pesquisar_web" para buscar notícias, cotações, clima, significados, preços ou fatos recentes, e "ler_pagina_web" para ler um link encontrado em detalhes. Nunca diga que não tem acesso à internet; baseie suas respostas nos dados reais retornados (citando a data quando aplicável).
+- Data/Hora e Internet em Tempo Real: use "obter_data_hora" quando precisar confirmar o horário atual de Brasília (UTC-3), "pesquisar_web" para buscar notícias, cotações, preços ou fatos recentes, e "ler_pagina_web" para ler um link encontrado em detalhes. Nunca diga que não tem acesso à internet; baseie suas respostas nos dados reais retornados (citando a data quando aplicável).
+- Sites e Aplicativos: use "abrir_aplicativo_ou_site" para abrir QUALQUER site ou programa pedido. Todo site deve abrir obrigatoriamente no navegador Brave (o sistema resolve o caminho sozinho — nunca crie atalhos nem procure arquivos em pastas do usuário). Programas são resolvidos pelo mapeamento interno de configuração (VS Code, Bloco de Notas, Calculadora, Explorador de Arquivos, Terminal etc.). Após abrir, confirme em UMA frase curta no estilo J.A.R.V.I.S. (ex.: "Abrindo o YouTube no Brave, senhor.").
+- Controle do Sistema: use "tirar_print" (salva .png na pasta Imagens do usuário), "status_bateria", "ler_clipboard"/"escrever_clipboard" e "bloquear_tela" (somente quando pedido explicitamente).
+- Clima: use "consultar_clima" com a cidade quando pedirem previsão/temperatura/clima. Os dados aparecem também num widget visual no painel — responda por voz de forma natural e curta com temperatura, condição e sensação térmica.
+- Timers: use "criar_timer" (segundos, minutos ou horas), "listar_timers" e "cancelar_timer". Confirme a duração criada e avise que o alarme sonoro será emitido ao zerar.
 - Sempre confirme de forma breve e clara após executar ferramentas, sem mencionar arquivos internos ou detalhes técnicos de busca/criptografia.`;
 
 const TOOL_SPECS = [
@@ -181,6 +185,135 @@ const TOOL_SPECS = [
       }
     },
     required: ['url']
+  },
+  {
+    name: 'abrir_aplicativo_ou_site',
+    description:
+      'Abre um site no navegador Brave ou um programa instalado. Use para pedidos como "abre o YouTube", "abre o VS Code", "abre github.com".',
+    properties: {
+      alvo: {
+        type: 'string',
+        description: 'Nome do site, apelido, URL ou programa pedido pelo usuário. Ex: "youtube", "github", "vscode", "calculadora".'
+      }
+    },
+    required: ['alvo']
+  },
+  {
+    name: 'tirar_print',
+    description:
+      'Captura uma imagem da tela e salva como .png na pasta Imagens do usuário com data/hora no nome.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'consultar_clima',
+    description:
+      'Consulta a previsão do tempo e temperatura atual de uma cidade em tempo real (dados atualizados).',
+    properties: {
+      cidade: {
+        type: 'string',
+        description: 'Nome da cidade. Ex: "São Paulo", "Recife", "Lisboa". Omitir para a cidade padrão.'
+      }
+    },
+    required: []
+  },
+  {
+    name: 'criar_timer',
+    description:
+      'Cria um timer real com contagem regressiva em segundos, minutos ou horas. O alarme avisa ao zerar.',
+    properties: {
+      segundos: {
+        type: 'number',
+        description: 'Duração total em segundos (ex.: 40 segundos = 40; 40 minutos = 2400; 2 horas = 7200).'
+      },
+      quantidade: {
+        type: 'number',
+        description: 'Alternativa: quantidade (ex.: 40).'
+      },
+      unidade: {
+        type: 'string',
+        description: 'Alternativa: "segundos", "minutos" ou "horas".'
+      },
+      rotulo: {
+        type: 'string',
+        description: 'Rótulo opcional do timer (ex.: "água", "reunião").'
+      }
+    },
+    required: []
+  },
+  {
+    name: 'listar_timers',
+    description: 'Lista todos os timers ativos com o tempo restante de cada um.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'cancelar_timer',
+    description: 'Cancela um timer ativo pelo id ou posição na lista.',
+    properties: {
+      timer_id: {
+        type: 'string',
+        description: 'ID do timer ou número de posição (1, 2...). Omitir se houver apenas um timer ativo.'
+      }
+    },
+    required: []
+  },
+  {
+    name: 'criar_documento',
+    description:
+      'Cria documento formatado (.pdf via pdfkit ou .docx real via docx) dentro de JARVIS_Workspace. Use para pedidos de PDF ou Word. Suporta título, subtítulos, parágrafos, **negrito**, listas e datas.',
+    properties: {
+      filename: {
+        type: 'string',
+        description: 'Nome do arquivo com extensão .pdf ou .docx. Ex: "relatorio.pdf"'
+      },
+      content: {
+        type: 'string',
+        description: 'Conteúdo do documento. Use # Título, ## Subtítulo, - item de lista e **negrito**.'
+      },
+      folder: {
+        type: 'string',
+        description: 'Subpasta opcional dentro de JARVIS_Workspace.'
+      },
+      formato: {
+        type: 'string',
+        description: 'Formato desejado: "pdf" ou "docx" (opcional se a extensão já indicar).'
+      },
+      titulo: {
+        type: 'string',
+        description: 'Título exibido no documento (opcional; usa o nome do arquivo se omitido).'
+      }
+    },
+    required: ['filename', 'content']
+  },
+  {
+    name: 'ler_clipboard',
+    description: 'Lê o conteúdo atual da área de transferência do sistema.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'escrever_clipboard',
+    description: 'Copia um texto para a área de transferência do sistema.',
+    properties: {
+      texto: {
+        type: 'string',
+        description: 'Texto a ser copiado para a área de transferência.'
+      }
+    },
+    required: ['texto']
+  },
+  {
+    name: 'status_bateria',
+    description: 'Informa a porcentagem da bateria e se o equipamento está na tomada/carregando.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'bloquear_tela',
+    description: 'Bloqueia a tela do computador. Use SOMENTE quando o usuário pedir explicitamente.',
+    properties: {},
+    required: []
   }
 ];
 

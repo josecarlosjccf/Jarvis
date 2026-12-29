@@ -1,6 +1,11 @@
 node_modules/
 .env
-JARVIS_Server/
+# JARVIS_Server: apenas config/appsConfig.js é versionado.
+# Memória criptografada, logs, timers e chaves NUNCA vão para o GitHub.
+JARVIS_Server/*
+!JARVIS_Server/config/
+!JARVIS_Server/config/**
 JARVIS_Workspace/
 npm-debug.log*
 .DS_Store
+Thumbs.db
