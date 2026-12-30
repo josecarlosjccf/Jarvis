@@ -46,7 +46,7 @@ export class AudioIO {
     // transcrição alucinada de silêncio/ruído sem bloquear fala baixa.
     this.micNoiseFloor = 0.002;    // estimativa do ruído de fundo (RMS)
     this.micGateHangover = 0;      // chunks de cauda após a fala (20ms cada)
-    this.micGateHoldover = 8;      // ~160ms de cauda para não cortar palavras
+    this.micGateHoldover = 14;     // ~280ms de cauda para não cortar palavras
 
     if ('speechSynthesis' in window) {
       this.#selectPreferredPtBrVoice();
@@ -165,10 +165,9 @@ export class AudioIO {
       const { pcmBuffer, rms } = event.data;
       this.micLevel = Math.min(1, rms * 6.0);
 
-      // Noise gate adaptativo e permissivo: só corta ruído de fundo estável.
-      // O limiar segue o piso de ruído ambiente com margem generosa — a fala
-      // (mesmo baixa) passa sempre; silêncio/ventilador constante é bloqueado.
-      const threshold = Math.max(0.004, Math.min(0.03, this.micNoiseFloor * 3));
+      // Noise gate permissivo: limiar baixo — a fala passa sempre, só
+      // silêncio/ruído estável prolongado é bloqueado.
+      const threshold = Math.max(0.003, Math.min(0.018, this.micNoiseFloor * 2));
       const voiceActive = rms >= threshold;
       if (!voiceActive) {
         // chunk de ruído/silêncio: atualiza o piso de ruído devagar

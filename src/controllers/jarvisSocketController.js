@@ -34,9 +34,9 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMI
       automaticActivityDetection: {
         disabled: false,
         startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-        endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-        prefixPaddingMs: 20,
-        silenceDurationMs: 550
+        endOfSpeechSensitivity: 'END_SENSITIVITY_UNSPECIFIED',
+        prefixPaddingMs: 80,
+        silenceDurationMs: 600
       },
       activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
     },
