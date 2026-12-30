@@ -41,11 +41,12 @@ export class AudioIO {
     this.ttsVoiceUri = '';
     this.freqScratch = new Uint8Array(64);
 
-    // Portão de ruído: só envia áudio ao servidor quando há voz de verdade.
-    // Evita que ruído/silêncio vire transcrição alucinada (ex.: "ping" fantasma).
-    this.micGateThreshold = 0.014;  // RMS mínimo (~-37dB) para considerar fala
-    this.micGateHangover = 0;       // chunks de cauda após a fala (20ms cada)
-    this.micGateHoldover = 5;       // ~100ms de cauda para não cortar palavras
+    // Portão de ruído adaptativo: só envia áudio ao servidor quando há voz.
+    // O limiar segue o piso de ruído ambiente (ventilador, teclado) — evita
+    // transcrição alucinada de silêncio/ruído sem bloquear fala baixa.
+    this.micNoiseFloor = 0.002;    // estimativa do ruído de fundo (RMS)
+    this.micGateHangover = 0;      // chunks de cauda após a fala (20ms cada)
+    this.micGateHoldover = 8;      // ~160ms de cauda para não cortar palavras
 
     if ('speechSynthesis' in window) {
       this.#selectPreferredPtBrVoice();
@@ -164,8 +165,16 @@ export class AudioIO {
       const { pcmBuffer, rms } = event.data;
       this.micLevel = Math.min(1, rms * 6.0);
 
-      // Noise gate: passa o chunk se RMS acima do limiar ou dentro da cauda.
-      const voiceActive = rms >= this.micGateThreshold;
+      // Noise gate adaptativo: limiar = piso de ruído × 4 (mín. 0.005, máx. 0.05)
+      const threshold = Math.max(0.005, Math.min(0.05, this.micNoiseFloor * 4));
+      const voiceActive = rms >= threshold;
+      if (!voiceActive) {
+        // chunk de ruído/silêncio: atualiza o piso de ruído devagar
+        this.micNoiseFloor = this.micNoiseFloor * 0.97 + rms * 0.03;
+      } else if (this.micGateHangover === 0) {
+        // ataque de fala: não deixa o piso subir com a própria voz
+        this.micNoiseFloor = Math.max(0.0015, this.micNoiseFloor * 0.995);
+      }
       if (voiceActive) {
         this.micGateHangover = this.micGateHoldover;
       } else if (this.micGateHangover > 0) {
