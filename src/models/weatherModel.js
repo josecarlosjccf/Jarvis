@@ -1,4 +1,5 @@
 import { getBrasiliaNow } from '../services/timeSyncService.js';
+import { httpAgent } from '../services/httpDispatcher.js';
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -55,7 +56,8 @@ function weekdayShortPt(dateStr) {
 
 async function geocodeCity(city) {
   const url = `${GEOCODING_URL}?name=${encodeURIComponent(city)}&count=1&language=pt&format=json`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const res = await fetch(url, { dispatcher: httpAgent,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Geocodificação falhou (HTTP ${res.status}).`);
   const data = await res.json();
   const hit = data?.results?.[0];
@@ -82,6 +84,7 @@ async function fetchForecast(lat, lon) {
     forecast_days: '4'
   });
   const res = await fetch(`${FORECAST_URL}?${params.toString()}`, {
+    dispatcher: httpAgent,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   });
   if (!res.ok) throw new Error(`Previsão falhou (HTTP ${res.status}).`);

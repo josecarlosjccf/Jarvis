@@ -105,6 +105,7 @@ export function attachJarvisWebSocket({
     let speechActive = false;
     let silentChunkCount = 0;
     let fallbackBusy = false;
+    let fallbackAbort = null; // AbortController do pipeline fallback (barge-in)
     // Diagnóstico de latência: timestamp do último chunk de áudio do usuário
     // e flag para logar uma vez por turno (fim da fala → 1º áudio/texto).
     let lastUserAudioTs = 0;
@@ -207,8 +208,9 @@ export function attachJarvisWebSocket({
       fallbackBusy = true;
 
       try {
+        fallbackAbort = new AbortController();
         const tStt = Date.now();
-        const transcript = await aiRouter.transcribeAudioGroq(pcmBuffer, 16000);
+        const transcript = await aiRouter.transcribeAudioGroq(pcmBuffer, 16000, fallbackAbort.signal);
         console.log(`[Latência][fallback] STT: ${Date.now() - tStt}ms`);
         if (!transcript || transcript.length < 2) return;
 
@@ -245,7 +247,9 @@ export function attachJarvisWebSocket({
           return;
         }
 
-        let turnHistory = conversationHistory;
+        // Sliding window: envia apenas os últimos 8 turnos ao LLM de fallback.
+        const recentHistory = conversationHistory.slice(-8);
+        let turnHistory = recentHistory;
         if (shouldSearchWeb(transcript)) {
           sendToClient({ jarvisStatus: 'searching' });
           try {
@@ -257,7 +261,7 @@ export function attachJarvisWebSocket({
                 .map((r, idx) => `[${idx + 1}] ${r.title}\nResumo: ${r.snippet}\nLink: ${r.url}`)
                 .join('\n\n');
               turnHistory = [
-                ...conversationHistory.slice(0, -1),
+                ...recentHistory.slice(0, -1),
                 {
                   role: 'user',
                   content: `${transcript}\n\n[Dados reais pesquisados na internet em ${nowInfo.dateStr} ${nowInfo.timeStr} (UTC-3)]:\n${formatted}\n\nResponda diretamente como J.A.R.V.I.S. usando os dados acima.`
@@ -274,7 +278,8 @@ export function attachJarvisWebSocket({
           history: turnHistory,
           systemPrompt: buildFullSystemPrompt(),
           executeTool: (name, args) => executeSystemTool(name, args, conversationHistory),
-          onAction: (action) => sendToClient({ jarvisAction: action })
+          onAction: (action) => sendToClient({ jarvisAction: action }),
+          abortSignal: fallbackAbort.signal
         });
         console.log(`[Latência][fallback] LLM: ${Date.now() - tLlm}ms`);
 
@@ -283,9 +288,12 @@ export function attachJarvisWebSocket({
         sendToClient({ jarvisFallbackSpeak: { text: reply } });
         sendToClient({ serverContent: { turnComplete: true } });
       } catch (err) {
-        console.error(`[Núcleo] Erro no pipeline fallback: ${err.message}`);
+        if (err?.name !== 'AbortError') {
+          console.error(`[Núcleo] Erro no pipeline fallback: ${err.message}`);
+        }
       } finally {
         fallbackBusy = false;
+        fallbackAbort = null;
       }
     };
 
@@ -297,6 +305,10 @@ export function attachJarvisWebSocket({
       if (rms > 0.022 || (speechActive && rms > 0.014)) {
         if (!speechActive) {
           speechActive = true;
+          // Barge-in: usuário começou a falar → cancela STT/LLM em andamento.
+          if (fallbackAbort) {
+            try { fallbackAbort.abort(); } catch { /* noop */ }
+          }
           sendToClient({ serverContent: { interrupted: true } });
         }
         silentChunkCount = 0;

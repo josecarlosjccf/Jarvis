@@ -15,6 +15,16 @@ function fail(action, err) {
  */
 export function createSystemController({ systemModel, workspaceDir, serverDir }) {
   let pendingConfirmation = null;
+  // Cache TTL 5s para consultas de status (evita spawn de processos em rajada).
+  const statusCache = new Map();
+  const STATUS_TTL_MS = 5000;
+  const cachedStatus = async (key, fn) => {
+    const hit = statusCache.get(key);
+    if (hit && Date.now() - hit.ts < STATUS_TTL_MS) return hit.data;
+    const data = await fn();
+    statusCache.set(key, { ts: Date.now(), data });
+    return data;
+  };
 
   return {
     async abrirAplicativoOuSite(args = {}) {
@@ -51,7 +61,7 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
 
     async statusBateria() {
       try {
-        const bat = await systemModel.getBattery();
+        const bat = await cachedStatus('bateria', () => systemModel.getBattery());
         if (!bat) {
           return ok('status_bateria', 'Este equipamento não possui bateria interna.', { hasBattery: false });
         }
@@ -88,7 +98,7 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
 
     async statusRede() {
       try {
-        const net = await systemModel.getNetworkStatus();
+        const net = await cachedStatus('rede', () => systemModel.getNetworkStatus());
         if (!net.online) {
           return ok('status_rede', 'Sem conexão com a internet no momento, senhor.', { ...net });
         }
@@ -227,6 +237,19 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
           await systemModel.emptyTrash();
           return ok('esvaziar_lixeira', 'Lixeira esvaziada com sucesso.', { emptied: true });
         }
+        if (action.type === 'delete_global') {
+          // Exclusão global exige confirmação verbal explícita ("sim"/"confirmo").
+          if (args.confirmar !== true) {
+            pendingConfirmation = action; // mantém pendente para nova tentativa
+            return ok(
+              'confirmar_acao_pendente',
+              `Tem certeza que deseja excluir "${action.path}"? Responda "sim" para confirmar ou "não" para cancelar.`,
+              { requiresConfirmation: true, path: action.path }
+            );
+          }
+          const r = await systemModel.deleteGlobalPath(action.path, { serverDir });
+          return ok('excluir_arquivo', `Excluído com sucesso: ${action.path}.`, r);
+        }
         if (action.type === 'delete_personal') {
           const r = await systemModel.deletePersonalItem({
             folderAlias: action.pasta,
@@ -261,6 +284,87 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
         return ok('nova_guia_navegador', `Nova guia aberta no ${/chrome/i.test(navegador) ? 'Chrome' : 'Brave'}.`, r);
       } catch (err) {
         return fail('nova_guia_navegador', err);
+      }
+    },
+
+    /* ---------------- Acesso Global a Arquivos ---------------- */
+
+    async listarArquivosGlobais(args = {}) {
+      try {
+        const alvo = String(args.caminho ?? args.path ?? args.diretorio ?? args.pasta ?? '').trim();
+        if (!alvo) throw new Error('Informe o caminho da pasta a listar.');
+        const r = systemModel.listGlobalDir(alvo, { serverDir });
+        const names = r.items.slice(0, 20).map((i) => `${i.type === 'pasta' ? '📁' : '📄'} ${i.name}`).join(', ');
+        return ok(
+          'listar_arquivos',
+          `${r.items.length} item(ns) em ${r.path}: ${names}${r.items.length > 20 ? '…' : ''}`,
+          { path: r.path, items: r.items }
+        );
+      } catch (err) {
+        return fail('listar_arquivos', err);
+      }
+    },
+
+    async criarArquivoGlobal(args = {}) {
+      try {
+        const caminho = String(args.caminho ?? args.path ?? args.arquivo ?? '').trim();
+        if (!caminho) throw new Error('Informe o caminho do arquivo ou pasta a criar.');
+        const r = systemModel.createGlobalEntry(
+          { caminho, conteudo: args.conteudo ?? args.content ?? '', tipo: args.tipo ?? args.type ?? 'arquivo' },
+          { serverDir }
+        );
+        return ok(
+          'criar_arquivo',
+          r.created === 'pasta' ? `Pasta criada: ${r.path}.` : `Arquivo criado: ${r.path}.`,
+          r
+        );
+      } catch (err) {
+        return fail('criar_arquivo', err);
+      }
+    },
+
+    async excluirArquivoGlobal(args = {}) {
+      try {
+        const alvo = String(args.caminho ?? args.path ?? args.arquivo ?? '').trim();
+        if (!alvo) throw new Error('Informe o caminho do arquivo ou pasta a excluir.');
+        const preview = systemModel.previewGlobalDelete(alvo, { serverDir });
+        pendingConfirmation = { type: 'delete_global', path: preview.path, createdAt: Date.now() };
+        return ok(
+          'excluir_arquivo',
+          `Confirma excluir ${preview.type} "${preview.path}"? Esta ação é permanente. Diga "sim" ou "confirmo".`,
+          { requiresConfirmation: true, path: preview.path, itemType: preview.type }
+        );
+      } catch (err) {
+        return fail('excluir_arquivo', err);
+      }
+    },
+
+    async buscarArquivo(args = {}) {
+      try {
+        const nome = String(args.nome ?? args.name ?? args.query ?? '').trim();
+        const r = systemModel.searchPersonalFiles(
+          { nome, extensao: args.extensao ?? args.ext ?? args.formato },
+          { workspaceDir }
+        );
+        if (r.results.length === 0) {
+          return ok('buscar_arquivo', `Não encontrei nenhum arquivo com "${nome}" nas pastas permitidas.`, { results: [] });
+        }
+
+        let opened = null;
+        const shouldOpen = args.abrir === true || (args.abrir !== false && r.results.length === 1);
+        if (shouldOpen) {
+          const { real } = systemModel.resolveGlobalPath(r.results[0].path, { serverDir });
+          opened = await systemModel.openLocalPath(real);
+        }
+
+        const list = r.results.slice(0, 5).map((f) => f.name).join(', ');
+        return ok(
+          'buscar_arquivo',
+          `${r.results.length} resultado(s) para "${nome}": ${list}${opened?.opened ? ' Aberto.' : ''}`,
+          { results: r.results, opened }
+        );
+      } catch (err) {
+        return fail('buscar_arquivo', err);
       }
     }
   };

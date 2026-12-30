@@ -112,8 +112,12 @@ export class HardwareModel {
     };
   }
 
-  /** Resumo de hardware em uma frase curta para respostas por voz. */
+  /** Resumo de hardware em uma frase curta para respostas por voz (cache 5s). */
   async getStatusSummary() {
+    const now = Date.now();
+    if (this._statusCache && now - this._statusCache.ts < 5000) {
+      return this._statusCache.data;
+    }
     const snap = await this.getSnapshot();
     const totalGB = os.totalmem() / (1024 ** 3);
     const freeGB = os.freemem() / (1024 ** 3);
@@ -137,7 +141,7 @@ export class HardwareModel {
     const upM = Math.floor((upSec % 3600) / 60);
     const uptime = upH > 0 ? `${upH}h${String(upM).padStart(2, '0')}` : `${upM}min`;
 
-    return {
+    const result = {
       cpu: snap.cpu,
       ramPercent: snap.ram,
       ramUsedGB: Math.round(usedGB * 10) / 10,
@@ -148,5 +152,7 @@ export class HardwareModel {
       uptime,
       cores: os.cpus().length
     };
+    this._statusCache = { ts: now, data: result };
+    return result;
   }
 }

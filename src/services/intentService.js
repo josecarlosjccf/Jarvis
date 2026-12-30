@@ -146,6 +146,44 @@ export function detectIntent(rawText) {
     return { tool: 'status_hardware', args: {} };
   }
 
+  /* ---------- Notas rápidas ---------- */
+  if (/\b(nota|notas|lembrete|lembrar|anota|anotar|guarda isso|salva isso|memorando)\b/.test(t)) {
+    if (/\b(lista|listar|liste|quais|mostra|mostrar|ver|ler)\b/.test(t) && !/\b(apaga|apagar|remove|remover)\b/.test(t)) {
+      return { tool: 'notas_rapidas', args: { acao: 'listar' } };
+    }
+    if (/\b(apaga|apagar|apague|remove|remover|exclui|excluir|deleta|deletar)\b/.test(t)) {
+      const rest = t.replace(/\b(nota|notas|lembrete|apaga|apagar|apague|remove|remover|exclui|excluir|deleta|deletar|a|o|as|os|isso|por favor|numero|número|nº|#)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      return { tool: 'notas_rapidas', args: { acao: 'apagar', id: rest || undefined } };
+    }
+    const texto = t
+      .replace(/\b(anota|anotar|anote|guarda|guardar|salva|salvar|salve|cria|criar|crie|uma|um|nota|lembrete|disso|disso|que|pra|para|por favor)\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return { tool: 'notas_rapidas', args: { acao: 'adicionar', texto: texto || undefined } };
+  }
+
+  /* ---------- Clipboard: traduzir / corrigir ---------- */
+  if (/\b(traduz|traduzir|traduza|traducao|tradução|corrige|corrigir|corrija)\b/.test(t) &&
+      /\b(clipboard|area de transferencia|isso|esse texto|o texto|copiado|texto)\b/.test(t)) {
+    const acao = /\b(corrige|corrigir|corrija)\b/.test(t) ? 'corrigir' : 'traduzir';
+    const idiomaM = t.match(/\b(ingles|inglês|espanhol|frances|francês|alemao|alemão|italiano|japones|japonês)\b/);
+    const mapa = { ingles: 'inglês', inglês: 'inglês', espanhol: 'espanhol', frances: 'francês', francês: 'francês', alemao: 'alemão', alemão: 'alemão', italiano: 'italiano', japones: 'japonês', japonês: 'japonês' };
+    return { tool: 'processar_clipboard', args: { acao, idioma: idiomaM ? mapa[idiomaM[1]] || idiomaM[1] : undefined } };
+  }
+
+  /* ---------- Buscar arquivo pessoal ---------- */
+  if (/\b(procura|procure|buscar|busque|encontra|encontre|encontrar|acha|ache|achar|localiza|localizar|onde esta|onde está)\b/.test(t) &&
+      /\b(arquivo|ficheiro|documento|planilha|pdf|foto|imagem|video|vídeo|musica|música)\b/.test(t)) {
+    let nome = extractAfterVerb(t, 'procura|procure|buscar|busque|encontra|encontre|encontrar|acha|ache|achar|localiza|localizar');
+    if (nome) {
+      nome = nome
+        .replace(/\b(arquivo|ficheiro|documento|planilha|pdf|foto|imagem|video|vídeo|musica|música|na|no|em|de|da|do|dos|das|a|o|as|os|meu|minha|meus|minhas|por favor|pra|para|com|sem)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (nome.length >= 2) return { tool: 'buscar_arquivo', args: { nome } };
+    }
+  }
+
   /* ---------- Abrir site / aplicativo ---------- */
   const openTarget = extractAfterVerb(t, 'abre|abrir|abra|open|inicia|iniciar|executa|executar|roda|rode|lança|lanca|coloca|bota|dispara');
   if (openTarget && openTarget.length >= 2 && openTarget.length <= 80) {

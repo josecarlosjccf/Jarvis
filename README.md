@@ -25,6 +25,9 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 * 🧪 **`teste_ping`** — latência média e perda para qualquer host/IP.
 * 💻 **`status_hardware`** — CPU%, RAM GB/%, GPU/temp e uptime em uma frase.
 * 🔋 **Bateria**, 📋 **clipboard**, 🔒 **bloquear tela**, 📸 **print** na pasta Imagens, 🗑️ **pastas pessoais + lixeira** com confirmação obrigatória.
+* 🗂️ **Acesso global a arquivos** — listar/criar/excluir em qualquer pasta permitida (blacklist de dirs de sistema, `AppData`, `.ssh`, `.env`, `JARVIS_Server`); exclusão sempre com confirmação verbal.
+* 📝 **Notas rápidas** (`JARVIS_Server/notes.json`), 🔎 **buscar arquivo** por nome/extensão e abrir, 🌐 **clipboard traduzir/corrigir** via IA.
+* 🎙️ **Push-to-Talk** (toque no `ESPAÇO` alterna, segurar fala) e 🔇 **modo silencioso** (respostas só na legenda).
 
 ### 🌤️ Clima · ⏱️ Timers · 📄 Documentos
 * **Clima:** Open-Meteo (sem chave) + widget flutuante no HUD com previsão de dias.

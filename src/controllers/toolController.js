@@ -23,7 +23,9 @@ export function createToolExecutor({
   systemController,
   weatherController,
   timerController,
-  documentController
+  documentController,
+  notes,
+  aiRouter
 }) {
   return async function executeSystemTool(name, args = {}, sessionHistory = null) {
     switch (name) {
@@ -143,6 +145,81 @@ export function createToolExecutor({
         return await systemController.controlarJanela(args);
       case 'nova_guia_navegador':
         return await systemController.novaGuiaNavegador(args);
+
+      /* ---------- Notas rápidas ---------- */
+      case 'notas_rapidas': {
+        const acao = String(args.acao ?? args.action ?? 'adicionar').toLowerCase();
+        if (acao === 'listar' || acao === 'list' || acao === 'ver') {
+          const list = notes.list();
+          const preview = list.slice(0, 10).map((n, i) => `${i + 1}. ${n.text}`).join(' | ');
+          return {
+            success: true,
+            action: 'notas_rapidas',
+            notes: list,
+            message: list.length
+              ? `${list.length} nota(s) salva(s): ${preview}${list.length > 10 ? '…' : ''}`
+              : 'Nenhuma nota salva no momento.'
+          };
+        }
+        if (acao === 'apagar' || acao === 'remover' || acao === 'delete' || acao === 'excluir') {
+          const removed = notes.remove(args.id ?? args.indice ?? args.index ?? args.texto ?? args.nota);
+          return {
+            success: true,
+            action: 'notas_rapidas',
+            message: `Nota removida: "${removed.text}".`
+          };
+        }
+        const note = notes.add(args.texto ?? args.nota ?? args.lembrete ?? args.conteudo ?? args.content);
+        return {
+          success: true,
+          action: 'notas_rapidas',
+          note,
+          message: `Nota salva: "${note.text}".`
+        };
+      }
+
+      /* ---------- Buscar arquivo pessoal ---------- */
+      case 'buscar_arquivo':
+      case 'search_file':
+        return await systemController.buscarArquivo(args);
+
+      /* ---------- Processar clipboard (traduzir/corrigir) ---------- */
+      case 'processar_clipboard': {
+        const acao = String(args.acao ?? args.action ?? 'traduzir').toLowerCase();
+        const clip = await systemController.lerClipboard();
+        const original = String(args.texto ?? args.text ?? clip.text ?? '').trim();
+        if (!original) {
+          return { success: false, action: 'processar_clipboard', error: 'Área de transferência vazia.' };
+        }
+        const idioma = String(args.idioma ?? args.language ?? 'inglês').trim();
+        const instrucao =
+          acao === 'corrigir' || acao === 'corrigir_texto' || acao === 'grammar'
+            ? `Corrija a ortografia e a gramática do texto a seguir, mantendo o idioma original. Responda APENAS com o texto corrigido, sem explicações.\n\n${original}`
+            : `Traduza o texto a seguir para ${idioma}. Responda APENAS com a tradução, sem explicações.\n\n${original}`;
+        const { text: processed } = await aiRouter.generateFallbackReply({
+          history: [{ role: 'user', content: instrucao }],
+          systemPrompt: 'Você é um utilitário de texto. Responda apenas com o resultado pedido, sem comentários.',
+          executeTool: null,
+          onAction: null
+        });
+        const finalText = (processed || original).trim();
+        await systemController.escreverClipboard({ texto: finalText });
+        return {
+          success: true,
+          action: 'processar_clipboard',
+          original,
+          processed: finalText,
+          message: `${acao === 'corrigir' || acao === 'corrigir_texto' || acao === 'grammar' ? 'Texto corrigido' : `Traduzido para ${idioma}`}: "${finalText.slice(0, 200)}" — já copiado.`
+        };
+      }
+
+      /* ---------- Acesso global a arquivos (com blacklist) ---------- */
+      case 'listar_arquivos':
+        return await systemController.listarArquivosGlobais(args);
+      case 'criar_arquivo':
+        return await systemController.criarArquivoGlobal(args);
+      case 'excluir_arquivo':
+        return await systemController.excluirArquivoGlobal(args);
 
       default:
         throw new Error(`Ferramenta desconhecida: ${name}`);

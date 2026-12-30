@@ -21,6 +21,15 @@ const ramValEl = document.getElementById('ramVal');
 let isMicActive = false;
 let backendTimeOffsetMs = 0;
 
+// Modo silencioso: respostas só na legenda (sem áudio/TTS).
+let silentMode = (() => {
+  try { return localStorage.getItem('jarvis_silent') === '1'; } catch { return false; }
+})();
+// Push-to-Talk: toque rápido no ESPAÇO alterna o modo; segurar ESPAÇO fala.
+let pttMode = false;
+let pttSpaceDown = false;
+let pttDownTs = 0;
+
 function renderHardwareTelemetry(t) {
   if (!t) return;
   if (typeof t.cpu === 'number') {
@@ -44,6 +53,8 @@ const timerAlert = new TimerAlert();
 
 const audioIO = new AudioIO({
   onMicChunk: (pcmBuffer) => {
+    // PTT: no modo push-to-talk, só envia áudio enquanto ESPAÇO está segurado.
+    if (pttMode && !pttSpaceDown) return;
     if (socketClient.isOpen() && isMicActive) {
       socketClient.sendJson({
         realtimeInput: {
@@ -121,10 +132,10 @@ const socketClient = new JarvisSocketClient({
     micHint.textContent = `Conexão encerrada (${code}): ${reason}`;
   },
   onFallbackSpeak: (text) => {
-    audioIO.speakWithUnifiedTts(text);
+    if (!silentMode) audioIO.speakWithUnifiedTts(text);
   },
   onSpeak: (text) => {
-    audioIO.speakWithUnifiedTts(text);
+    if (!silentMode) audioIO.speakWithUnifiedTts(text);
   },
   onWeather: (data) => {
     weatherWidget.show(data);
@@ -152,7 +163,7 @@ const socketClient = new JarvisSocketClient({
     if (sc.modelTurn?.parts) {
       for (const part of sc.modelTurn.parts) {
         if (part.inlineData?.mimeType?.startsWith('audio/pcm') && part.inlineData.data) {
-          audioIO.playPcm24kChunk(part.inlineData.data);
+          if (!silentMode) audioIO.playPcm24kChunk(part.inlineData.data);
         }
       }
     }
@@ -208,6 +219,54 @@ micBtn.addEventListener('click', () => {
     stopMicrophone();
   } else {
     startMicrophone();
+  }
+});
+
+/* ---------------- Modo silencioso ---------------- */
+function initSilentMode() {
+  const btn = document.getElementById('silentBtn');
+  if (!btn) return;
+  const apply = () => {
+    btn.classList.toggle('silent-on', silentMode);
+    btn.textContent = silentMode ? '🔇' : '🔊';
+    btn.title = silentMode
+      ? 'Modo silencioso ATIVO — respostas só na legenda'
+      : 'Modo silencioso: respostas só na legenda';
+    if (silentMode) audioIO.stopAllPlayback();
+    try { localStorage.setItem('jarvis_silent', silentMode ? '1' : '0'); } catch { /* noop */ }
+  };
+  btn.addEventListener('click', () => {
+    silentMode = !silentMode;
+    apply();
+  });
+  apply();
+}
+initSilentMode();
+
+/* ---------------- Push-to-Talk (ESPAÇO) ---------------- */
+function isEditableTarget(el) {
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || e.repeat || isEditableTarget(e.target)) return;
+  e.preventDefault();
+  pttSpaceDown = true;
+  pttDownTs = Date.now();
+  micBtn.classList.add('ptt-active');
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space' || isEditableTarget(e.target)) return;
+  e.preventDefault();
+  pttSpaceDown = false;
+  micBtn.classList.remove('ptt-active');
+  // Toque rápido (<300ms) alterna o modo PTT; segurar apenas transmite.
+  if (Date.now() - pttDownTs < 300) {
+    pttMode = !pttMode;
+    micHint.textContent = pttMode
+      ? 'PTT ativo — segure ESPAÇO para falar'
+      : 'Conversando ao vivo — pode falar naturalmente';
   }
 });
 

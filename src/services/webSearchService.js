@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
+import { httpAgent } from './httpDispatcher.js';
 
-const CACHE_TTL_MS = 3 * 60 * 1000;
+const CACHE_TTL_MS = 5 * 60 * 1000;
 const SEARCH_TIMEOUT_MS = 5500;
 const MAX_PAGE_CHARS = 4500;
 
@@ -65,6 +66,7 @@ async function searchGoogleNewsRss(rawQuery) {
 
   const res = await fetch(rssUrl, {
     headers: BROWSER_HEADERS,
+    dispatcher: httpAgent,
     signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS)
   });
   if (!res.ok) return [];
@@ -98,6 +100,7 @@ async function searchDuckDuckGoHtml(query) {
   const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleaned)}`;
   const res = await fetch(url, {
     headers: BROWSER_HEADERS,
+    dispatcher: httpAgent,
     signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS)
   });
   if (!res.ok) return [];
@@ -126,6 +129,7 @@ async function searchDuckDuckGoInstant(query) {
     const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(cleaned)}&format=json&no_html=1&skip_disambig=1`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
+      dispatcher: httpAgent,
       signal: AbortSignal.timeout(4000)
     });
     if (!res.ok) return null;
@@ -151,6 +155,7 @@ async function searchWikipediaPt(query) {
     const url = `https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanTopic)}`;
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
+      dispatcher: httpAgent,
       signal: AbortSignal.timeout(4000)
     });
     if (!res.ok) return null;
@@ -249,6 +254,7 @@ export async function lerPaginaWeb(targetUrl) {
 
   const res = await fetch(url, {
     headers: BROWSER_HEADERS,
+    dispatcher: httpAgent,
     signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS)
   });
 

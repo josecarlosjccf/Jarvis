@@ -1,4 +1,5 @@
 import { JARVIS_SYSTEM_PROMPT, JARVIS_TOOLS_OPENAI } from '../config/jarvisPrompt.js';
+import { httpAgent } from './httpDispatcher.js';
 
 const GROQ_STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 
@@ -64,7 +65,7 @@ export class AiRouterService {
     this.cooldowns.set(key, Date.now() + ms);
   }
 
-  async transcribeAudioGroq(pcmBuffer, sampleRate = 16000) {
+  async transcribeAudioGroq(pcmBuffer, sampleRate = 16000, abortSignal = null) {
     if (!this.groqApiKey) {
       throw new Error('Chave Groq não configurada para STT.');
     }
@@ -85,7 +86,10 @@ export class AiRouterService {
           method: 'POST',
           headers: { Authorization: `Bearer ${this.groqApiKey}`, Connection: 'keep-alive' },
           body: form,
-          signal: AbortSignal.timeout(6000)
+          dispatcher: httpAgent,
+          signal: abortSignal
+            ? AbortSignal.any([abortSignal, AbortSignal.timeout(6000)])
+            : AbortSignal.timeout(6000)
         });
 
         if (res.status === 429) {
@@ -109,7 +113,7 @@ export class AiRouterService {
     throw new Error('Todos os modelos STT do Groq falharam.');
   }
 
-  async callOpenAiCompatible({ url, apiKey, model, messages, tools, cooldownPrefix, systemPrompt }) {
+  async callOpenAiCompatible({ url, apiKey, model, messages, tools, cooldownPrefix, systemPrompt, abortSignal = null }) {
     const body = {
       model,
       messages: [{ role: 'system', content: systemPrompt || JARVIS_SYSTEM_PROMPT }, ...messages],
@@ -129,7 +133,10 @@ export class AiRouterService {
         Connection: 'keep-alive'
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(8000)
+      dispatcher: httpAgent,
+      signal: abortSignal
+        ? AbortSignal.any([abortSignal, AbortSignal.timeout(8000)])
+        : AbortSignal.timeout(8000)
     });
 
     if (res.status === 429) {
@@ -149,7 +156,7 @@ export class AiRouterService {
     return res.json();
   }
 
-  async runChatWithTools({ url, apiKey, model, history, executeTool, onAction, cooldownPrefix, allowTools, systemPrompt }) {
+  async runChatWithTools({ url, apiKey, model, history, executeTool, onAction, cooldownPrefix, allowTools, systemPrompt, abortSignal = null }) {
     const workingMessages = [...history];
 
     for (let step = 0; step < 3; step++) {
@@ -160,7 +167,8 @@ export class AiRouterService {
         messages: workingMessages,
         tools: allowTools ? JARVIS_TOOLS_OPENAI : undefined,
         cooldownPrefix,
-        systemPrompt
+        systemPrompt,
+        abortSignal
       });
 
       const choice = data.choices?.[0]?.message;
@@ -211,7 +219,7 @@ export class AiRouterService {
     throw new Error('Limite de iterações de ferramentas atingido.');
   }
 
-  async generateFallbackReply({ history, executeTool, onAction, systemPrompt }) {
+  async generateFallbackReply({ history, executeTool, onAction, systemPrompt, abortSignal = null }) {
     if (this.groqApiKey) {
       for (const model of GROQ_CHAT_MODELS) {
         if (this.isModelInCooldown(`groq:${model}`)) continue;
@@ -225,7 +233,8 @@ export class AiRouterService {
             onAction,
             cooldownPrefix: 'groq',
             allowTools: true,
-            systemPrompt
+            systemPrompt,
+            abortSignal
           });
           console.log(`[Núcleo] Resposta gerada via Groq (${model})`);
           return { text, provider: 'groq', model };
@@ -248,7 +257,8 @@ export class AiRouterService {
             onAction,
             cooldownPrefix: 'hf',
             allowTools: false,
-            systemPrompt
+            systemPrompt,
+            abortSignal
           });
           console.log(`[Núcleo] Resposta gerada via Hugging Face (${model})`);
           return { text, provider: 'huggingface', model };

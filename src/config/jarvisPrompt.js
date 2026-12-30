@@ -19,13 +19,16 @@ Ferramentas:
 - Pastas pessoais/lixeira: apagar_arquivo_pessoal/esvaziar_lixeira exigem "sim" antes de confirmar_acao_pendente.
 - Clima: consultar_clima (cidade opcional) — responda curto: temperatura, condição, sensação.
 - Timers: criar_timer (segundos), listar_timers, cancelar_timer — confirme a duração e avise que o alarme toca ao zerar.
+- Notas: notas_rapidas (adicionar/listar/apagar lembretes curtos).
+- Arquivos: buscar_arquivo (procurar e abrir por nome/extensão), listar_arquivos/criar_arquivo/excluir_arquivo em qualquer pasta permitida — excluir SEMPRE pede confirmação com o caminho completo.
+- Clipboard: processar_clipboard traduz ou corrige o texto copiado e já devolve copiado.
 Após executar ferramentas, confirme breve e claramente, sem citar arquivos internos ou detalhes técnicos.`;
 
 const TOOL_SPECS = [
   {
     name: 'create_document',
     description:
-      'Cria ou sobrescreve um documento (.txt, .md, .csv, .html, .json) dentro da pasta JARVIS_Workspace ou de uma subpasta.',
+      'Cria/sobrescreve documento (.txt/.md/.csv/.html/.json) em JARVIS_Workspace.',
     properties: {
       filename: {
         type: 'string',
@@ -44,7 +47,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'create_folder',
-    description: 'Cria uma nova subpasta dentro de JARVIS_Workspace para organizar projetos e documentos.',
+    description: 'Cria subpasta em JARVIS_Workspace.',
     properties: {
       folder_path: {
         type: 'string',
@@ -55,7 +58,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'list_files',
-    description: 'Lista todos os arquivos e subpastas existentes dentro de JARVIS_Workspace.',
+    description: 'Lista arquivos/subpastas de JARVIS_Workspace.',
     properties: {
       folder: {
         type: 'string',
@@ -67,7 +70,7 @@ const TOOL_SPECS = [
   {
     name: 'read_document',
     description:
-      'Lê o conteúdo de um documento salvo em JARVIS_Workspace para resumir ou responder perguntas sobre ele.',
+      'Lê documento de JARVIS_Workspace para resumir/responder.',
     properties: {
       filepath: {
         type: 'string',
@@ -78,7 +81,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'append_to_document',
-    description: 'Adiciona novo conteúdo ao final de um documento já existente em JARVIS_Workspace.',
+    description: 'Adiciona conteúdo ao final de documento em JARVIS_Workspace.',
     properties: {
       filepath: {
         type: 'string',
@@ -94,7 +97,7 @@ const TOOL_SPECS = [
   {
     name: 'delete_item',
     description:
-      'Apaga um arquivo ou subpasta específica dentro de JARVIS_Workspace quando autorizado explicitamente pelo usuário.',
+      'Apaga arquivo/subpasta de JARVIS_Workspace (somente com authorized:true).',
     properties: {
       target_path: {
         type: 'string',
@@ -110,7 +113,7 @@ const TOOL_SPECS = [
   {
     name: 'clear_workspace',
     description:
-      'Apaga todo o conteúdo de arquivos e subpastas dentro de JARVIS_Workspace quando o usuário autorizar explicitamente limpar a pasta inteira.',
+      'Limpa todo o conteúdo de JARVIS_Workspace (somente com authorized:true).',
     properties: {
       authorized: {
         type: 'boolean',
@@ -122,7 +125,7 @@ const TOOL_SPECS = [
   {
     name: 'forget_memory',
     description:
-      'Apaga da memória do assistente qualquer registro, fato ou conversa anterior sobre um assunto ou palavra-chave específica.',
+      'Esquece da memória registros sobre um assunto/palavra-chave.',
     properties: {
       topic: {
         type: 'string',
@@ -134,7 +137,7 @@ const TOOL_SPECS = [
   {
     name: 'clear_all_memory',
     description:
-      'Elimina permanentemente toda a memória de conversas, resumos e fatos salvos anteriormente quando o usuário pedir para limpar tudo.',
+      'Apaga toda a memória de conversas/fatos (somente com confirm:true).',
     properties: {
       confirm: {
         type: 'boolean',
@@ -145,14 +148,14 @@ const TOOL_SPECS = [
   },
   {
     name: 'obter_data_hora',
-    description: 'Retorna a data, hora exata sincronizada e período do dia no fuso de Brasília (America/Sao_Paulo, UTC-3).',
+    description: 'Retorna data/hora atual de Brasília (UTC-3).',
     properties: {},
     required: []
   },
   {
     name: 'pesquisar_web',
     description:
-      'Pesquisa informações atualizadas na internet (notícias, cotações, clima, preços, significados, fichas técnicas, fatos recentes).',
+      'Pesquisa na internet: notícias, cotações, preços, fatos recentes.',
     properties: {
       query: {
         type: 'string',
@@ -163,7 +166,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'ler_pagina_web',
-    description: 'Lê e extrai o texto principal de uma página web (URL) encontrada em uma pesquisa para obter detalhes completos.',
+    description: 'Lê e extrai o texto de uma URL.',
     properties: {
       url: {
         type: 'string',
@@ -175,7 +178,7 @@ const TOOL_SPECS = [
   {
     name: 'abrir_aplicativo_ou_site',
     description:
-      'Abre um site no navegador Brave ou um programa instalado. Use para pedidos como "abre o YouTube", "abre o VS Code", "abre github.com".',
+      'Abre site (Brave/padrão; Chrome/Edge/Firefox se pedido) ou programa instalado.',
     properties: {
       alvo: {
         type: 'string',
@@ -187,14 +190,14 @@ const TOOL_SPECS = [
   {
     name: 'tirar_print',
     description:
-      'Captura uma imagem da tela e salva como .png na pasta Imagens do usuário com data/hora no nome.',
+      'Captura a tela e salva .png na pasta Imagens.',
     properties: {},
     required: []
   },
   {
     name: 'consultar_clima',
     description:
-      'Consulta a previsão do tempo e temperatura atual de uma cidade em tempo real (dados atualizados).',
+      'Consulta clima/previsão de uma cidade em tempo real.',
     properties: {
       cidade: {
         type: 'string',
@@ -206,7 +209,7 @@ const TOOL_SPECS = [
   {
     name: 'criar_timer',
     description:
-      'Cria um timer real com contagem regressiva em segundos, minutos ou horas. O alarme avisa ao zerar.',
+      'Cria timer com contagem regressiva (o alarme avisa ao zerar).',
     properties: {
       segundos: {
         type: 'number',
@@ -229,13 +232,13 @@ const TOOL_SPECS = [
   },
   {
     name: 'listar_timers',
-    description: 'Lista todos os timers ativos com o tempo restante de cada um.',
+    description: 'Lista timers ativos com tempo restante.',
     properties: {},
     required: []
   },
   {
     name: 'cancelar_timer',
-    description: 'Cancela um timer ativo pelo id ou posição na lista.',
+    description: 'Cancela timer ativo por id ou posição.',
     properties: {
       timer_id: {
         type: 'string',
@@ -247,7 +250,7 @@ const TOOL_SPECS = [
   {
     name: 'criar_documento',
     description:
-      'Cria documento formatado (.pdf via pdfkit ou .docx real via docx) dentro de JARVIS_Workspace. Use para pedidos de PDF ou Word. Suporta título, subtítulos, parágrafos, **negrito**, listas e datas.',
+      'Cria documento formatado (.pdf/.docx) em JARVIS_Workspace.',
     properties: {
       filename: {
         type: 'string',
@@ -274,13 +277,13 @@ const TOOL_SPECS = [
   },
   {
     name: 'ler_clipboard',
-    description: 'Lê o conteúdo atual da área de transferência do sistema.',
+    description: 'Lê o conteúdo da área de transferência.',
     properties: {},
     required: []
   },
   {
     name: 'escrever_clipboard',
-    description: 'Copia um texto para a área de transferência do sistema.',
+    description: 'Copia texto para a área de transferência.',
     properties: {
       texto: {
         type: 'string',
@@ -291,25 +294,25 @@ const TOOL_SPECS = [
   },
   {
     name: 'status_bateria',
-    description: 'Informa a porcentagem da bateria e se o equipamento está na tomada/carregando.',
+    description: 'Informa bateria (% e carregando).',
     properties: {},
     required: []
   },
   {
     name: 'status_rede',
-    description: 'Informa se há conexão com a internet, o tipo de rede (Wi-Fi ou cabo), o nome da rede (SSID) e o IP local.',
+    description: 'Informa internet, tipo de rede, SSID e IP.',
     properties: {},
     required: []
   },
   {
     name: 'status_hardware',
-    description: 'Informa uso de CPU, RAM (GB e %), GPU (uso/temperatura) e tempo de atividade do computador em uma frase curta.',
+    description: 'Informa CPU, RAM, GPU e uptime em uma frase.',
     properties: {},
     required: []
   },
   {
     name: 'teste_ping',
-    description: 'Testa a conectividade com um host via ping (latência média e perda de pacotes). Use quando pedirem "ping", "testa a conexão" ou "está respondendo".',
+    description: 'Testa conectividade com host via ping (ms e perda).',
     properties: {
       target: { type: 'string', description: 'Host ou IP a testar (ex.: 1.1.1.1, google.com). Padrão: 1.1.1.1.' }
     },
@@ -317,13 +320,13 @@ const TOOL_SPECS = [
   },
   {
     name: 'bloquear_tela',
-    description: 'Bloqueia a tela do computador. Use SOMENTE quando o usuário pedir explicitamente.',
+    description: 'Bloqueia a tela (somente quando pedido).',
     properties: {},
     required: []
   },
   {
     name: 'controlar_volume',
-    description: 'Ajusta o volume do sistema (valor exato 0-100, incremento/decremento +/- ou mutar/desmutar).',
+    description: 'Ajusta volume: nível 0-100, +/-, mutar/desmutar.',
     properties: {
       nivel: { type: 'number', description: 'Volume exato entre 0 e 100.' },
       ajuste: { type: 'number', description: 'Incremento ou decremento relativo (ex.: 10 ou -15).' },
@@ -333,7 +336,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'controlar_brilho',
-    description: 'Ajusta o brilho da tela (valor exato 5-100 ou incremento/decremento +/-).',
+    description: 'Ajusta brilho: nível 5-100 ou +/-.',
     properties: {
       nivel: { type: 'number', description: 'Brilho exato entre 5 e 100.' },
       ajuste: { type: 'number', description: 'Incremento ou decremento relativo (ex.: 15 ou -20).' }
@@ -342,7 +345,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'apagar_arquivo_pessoal',
-    description: 'Solicita confirmação para apagar arquivo/subpasta em Desktop, Downloads, Documents, Pictures, Videos ou Music.',
+    description: 'Solicita confirmação para apagar item em pasta pessoal.',
     properties: {
       pasta: { type: 'string', description: 'Nome da pasta permitida (ex.: downloads, desktop, documents).' },
       item: { type: 'string', description: 'Nome ou caminho relativo do arquivo/subpasta.' }
@@ -351,13 +354,13 @@ const TOOL_SPECS = [
   },
   {
     name: 'esvaziar_lixeira',
-    description: 'Solicita confirmação para esvaziar a lixeira do sistema.',
+    description: 'Solicita confirmação para esvaziar a lixeira.',
     properties: {},
     required: []
   },
   {
     name: 'confirmar_acao_pendente',
-    description: 'Executa ou cancela a exclusão pessoal ou limpeza da lixeira pendente após resposta explícita ("sim/confirmo" ou "não").',
+    description: 'Confirma/cancela exclusão pendente após "sim" ou "não".',
     properties: {
       confirmar: { type: 'boolean', description: 'true para confirmar e executar, false para cancelar.' }
     },
@@ -365,7 +368,7 @@ const TOOL_SPECS = [
   },
   {
     name: 'controlar_janela',
-    description: 'Minimiza, maximiza, restaura ou fecha a janela atual (ou por nome), ou minimiza tudo.',
+    description: 'Minimiza/maximiza/restaura/fecha janela ou minimiza tudo.',
     properties: {
       acao: { type: 'string', description: 'minimizar, maximizar, restaurar, fechar ou minimizar_tudo.' },
       alvo: { type: 'string', description: 'Nome opcional da janela/processo (ex.: explorador, vscode).' }
@@ -374,12 +377,68 @@ const TOOL_SPECS = [
   },
   {
     name: 'nova_guia_navegador',
-    description: 'Abre uma nova guia (Ctrl+T) ou URL no navegador Brave (padrão) ou Chrome quando pedido.',
+    description: 'Abre nova guia/URL no Brave (padrão) ou Chrome.',
     properties: {
       navegador: { type: 'string', description: 'brave (padrão) ou chrome.' },
       url: { type: 'string', description: 'URL opcional para abrir na nova guia.' }
     },
     required: []
+  },
+  {
+    name: 'notas_rapidas',
+    description: 'Salva, lista ou apaga notas/lembretes rápidos do usuário.',
+    properties: {
+      acao: { type: 'string', description: 'adicionar (padrão), listar ou apagar.' },
+      texto: { type: 'string', description: 'Texto da nota (ou id/posição para apagar).' },
+      id: { type: 'string', description: 'ID da nota a apagar (opcional).' }
+    },
+    required: []
+  },
+  {
+    name: 'buscar_arquivo',
+    description: 'Procura arquivo por nome/extensão em Desktop, Downloads, Documents etc. e abre.',
+    properties: {
+      nome: { type: 'string', description: 'Nome ou trecho do nome do arquivo.' },
+      extensao: { type: 'string', description: 'Extensão opcional (ex.: pdf, docx).' },
+      abrir: { type: 'boolean', description: 'true para abrir o resultado; omitido abre se houver 1 só.' }
+    },
+    required: ['nome']
+  },
+  {
+    name: 'processar_clipboard',
+    description: 'Lê a área de transferência, traduz ou corrige o texto e devolve copiado.',
+    properties: {
+      acao: { type: 'string', description: 'traduzir (padrão) ou corrigir.' },
+      idioma: { type: 'string', description: 'Idioma alvo da tradução (ex.: inglês, espanhol).' },
+      texto: { type: 'string', description: 'Texto opcional; se omitido usa a área de transferência.' }
+    },
+    required: []
+  },
+  {
+    name: 'listar_arquivos',
+    description: 'Lista conteúdo de qualquer pasta do sistema permitida (fora da blacklist).',
+    properties: {
+      caminho: { type: 'string', description: 'Caminho absoluto ou relativo da pasta.' }
+    },
+    required: ['caminho']
+  },
+  {
+    name: 'criar_arquivo',
+    description: 'Cria arquivo de texto (.txt/.md/.json/etc.) ou pasta em qualquer local permitido.',
+    properties: {
+      caminho: { type: 'string', description: 'Caminho completo do arquivo/pasta a criar.' },
+      conteudo: { type: 'string', description: 'Conteúdo do arquivo (opcional).' },
+      tipo: { type: 'string', description: 'arquivo (padrão) ou pasta.' }
+    },
+    required: ['caminho']
+  },
+  {
+    name: 'excluir_arquivo',
+    description: 'Solicita confirmação para excluir arquivo/pasta em qualquer local permitido.',
+    properties: {
+      caminho: { type: 'string', description: 'Caminho completo do item a excluir.' }
+    },
+    required: ['caminho']
   }
 ];
 

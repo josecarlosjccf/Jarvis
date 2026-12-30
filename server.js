@@ -7,6 +7,7 @@ import { HardwareModel } from './src/models/hardwareModel.js';
 import { SystemControlModel } from './src/models/systemControlModel.js';
 import { WeatherModel } from './src/models/weatherModel.js';
 import { TimerModel } from './src/models/timerModel.js';
+import { NotesModel } from './src/models/notesModel.js';
 import { DocumentModel } from './src/models/documentModel.js';
 import { AiRouterService } from './src/services/aiRouterService.js';
 import { startTimeSyncScheduler } from './src/services/timeSyncService.js';
@@ -40,6 +41,7 @@ const aiRouter = new AiRouterService({
 const systemModel = new SystemControlModel();
 const weatherModel = new WeatherModel({ defaultCity: ENV.JARVIS_WEATHER_CITY });
 const timerModel = new TimerModel();
+const notesModel = new NotesModel(ENV.SERVER_DIR);
 const documentModel = new DocumentModel({ workspaceModel: workspace });
 
 /* ---------- Session Hub (WebSocket broadcast + upload injectors) ---------- */
@@ -62,7 +64,9 @@ const executeSystemTool = createToolExecutor({
   systemController,
   weatherController,
   timerController,
-  documentController
+  documentController,
+  notes: notesModel,
+  aiRouter
 });
 
 timerController.start(1000);
