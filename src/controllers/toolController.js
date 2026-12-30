@@ -220,6 +220,10 @@ export function createToolExecutor({
         return await systemController.criarArquivoGlobal(args);
       case 'excluir_arquivo':
         return await systemController.excluirArquivoGlobal(args);
+      case 'mover_arquivo':
+        return await systemController.moverOuCopiarArquivo({ ...args, modo: 'mover' });
+      case 'copiar_arquivo':
+        return await systemController.moverOuCopiarArquivo({ ...args, modo: 'copiar' });
 
       default:
         throw new Error(`Ferramenta desconhecida: ${name}`);

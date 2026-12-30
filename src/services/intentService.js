@@ -45,6 +45,15 @@ export function detectIntent(rawText) {
   const t = norm(rawText);
   if (!t || t.length < 3) return null;
 
+  /* ---------- Confirmação de ações pendentes (prioridade alta) ---------- */
+  const trimmedRaw = rawText.trim();
+  if (/^(n[ãa]o|cancela|cancelar|deixa|esquece|negativo|cancela acao|cancela a[çc][ãa]o)[.! ]*$/i.test(trimmedRaw)) {
+    return { tool: 'confirmar_acao_pendente', args: { confirmar: false } };
+  }
+  if (/^(sim|confirmo|confirma|confirmar|pode confirmar|pode sim|pode excluir|exclui|excluir|manda ver|autorizo|autorizado|quero sim|pode ser|sim pode|confirmo sim|pode apagar|apaga|apagar|pode deletar|deleta|deletar)[.! ]*$/i.test(trimmedRaw)) {
+    return { tool: 'confirmar_acao_pendente', args: { confirmar: true } };
+  }
+
   /* ---------- Bloquear tela ---------- */
   if (/\b(bloqueia|bloquear|bloqueie|trava|travar|trancar|lock)\b/.test(t) &&
       /\b(tela|screen|pc|computador|sessao|sessão)\b|^lock\b/.test(t)) {

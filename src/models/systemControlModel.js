@@ -978,12 +978,24 @@ public class AudioVol {
     const entries = [];
     if (IS_WIN) {
       const sysRoot = path.parse(os.homedir()).root; // ex.: C:\
+      const usersRoot = path.join(sysRoot, 'Users');
+      const ownProfile = path.basename(os.homedir()).toLowerCase();
+      // Bloqueia o perfil de OUTROS usuários (Public, Default, etc.), exceto o próprio.
+      try {
+        for (const dirent of fs.readdirSync(usersRoot, { withFileTypes: true })) {
+          if (dirent.isDirectory() && dirent.name.toLowerCase() !== ownProfile &&
+              !['all users', 'default user', 'usuário padrão', 'usuario padrao', 'todos os usuários', 'todos os usuarios'].includes(dirent.name.toLowerCase())) {
+            entries.push({ path: path.join(usersRoot, dirent.name) });
+          }
+        }
+      } catch { /* sem acesso à listagem de Users */ }
       entries.push(
         { path: path.join(sysRoot, 'Windows') },
         { path: path.join(sysRoot, 'Program Files') },
         { path: path.join(sysRoot, 'Program Files (x86)') },
         { path: path.join(sysRoot, 'ProgramData') },
         { path: path.join(sysRoot, 'Users'), exact: true }, // só a raiz de Users
+        { path: os.homedir(), exact: true }, // só a raiz do próprio perfil
         { segment: 'appdata' },
         { segment: '$recycle.bin' },
         { segment: 'system volume information' },
@@ -1119,6 +1131,54 @@ public class AudioVol {
     if (!fs.existsSync(real)) throw new Error(`Caminho não encontrado: ${real}`);
     fs.rmSync(real, { recursive: true, force: true });
     return { deleted: true, path: real };
+  }
+
+  /**
+   * Move ou copia arquivo/pasta entre locais permitidos.
+   * `destino` pode ser uma pasta (mantém o nome) ou caminho completo de destino.
+   */
+  moveOrCopyGlobal({ origem, destino, modo = 'mover' }, { serverDir = '' } = {}) {
+    const src = this.resolveGlobalPath(origem, { serverDir }).real;
+    if (!fs.existsSync(src)) throw new Error(`Origem não encontrada: ${src}`);
+
+    const isCopy = String(modo).toLowerCase() === 'copiar' || String(modo).toLowerCase() === 'copy';
+    const dstRaw = String(destino || '').trim();
+    if (!dstRaw) throw new Error('Informe o destino.');
+
+    // Destino é pasta? (existente, termina com sep, ou sem extensão aparente)
+    const dstResolved = this.resolveGlobalPath(dstRaw, { serverDir }).real;
+    const dstExists = fs.existsSync(dstResolved);
+    const dstIsDir = dstExists && fs.statSync(dstResolved).isDirectory();
+    const srcIsDir = fs.statSync(src).isDirectory();
+    // Pasta de origem → destino inexistente: o destino É o novo caminho da pasta.
+    // Caso contrário (pasta existente ou arquivo): destino é diretário de destino.
+    const target = srcIsDir && !dstIsDir && !dstExists
+      ? dstResolved
+      : (dstIsDir || /[\\/]$/.test(dstRaw) || (!dstExists && !path.extname(path.basename(dstResolved))))
+        ? path.join(dstResolved, path.basename(src))
+        : dstResolved;
+
+    if (target === src) throw new Error('Origem e destino são o mesmo caminho.');
+    // Não permite mover para dentro de si mesmo
+    if (fs.statSync(src).isDirectory() && (target === src || target.startsWith(src + path.sep))) {
+      throw new Error('Não é possível mover uma pasta para dentro dela mesma.');
+    }
+    if (fs.existsSync(target)) throw new Error(`Destino já existe: ${target}`);
+
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    if (isCopy) {
+      fs.cpSync(src, target, { recursive: true });
+      return { copied: true, from: src, to: target };
+    }
+    try {
+      fs.renameSync(src, target);
+    } catch (err) {
+      if (err.code !== 'EXDEV') throw err;
+      // Cross-device (ex.: OneDrive ↔ outro volume): copia e remove.
+      fs.cpSync(src, target, { recursive: true });
+      fs.rmSync(src, { recursive: true, force: true });
+    }
+    return { moved: true, from: src, to: target };
   }
 
   /** Abre um arquivo/pasta local no app padrão do SO. */

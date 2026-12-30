@@ -20,7 +20,7 @@ Ferramentas:
 - Clima: consultar_clima (cidade opcional) — responda curto: temperatura, condição, sensação.
 - Timers: criar_timer (segundos), listar_timers, cancelar_timer — confirme a duração e avise que o alarme toca ao zerar.
 - Notas: notas_rapidas (adicionar/listar/apagar lembretes curtos).
-- Arquivos: buscar_arquivo (procurar e abrir por nome/extensão), listar_arquivos/criar_arquivo/excluir_arquivo em qualquer pasta permitida — excluir SEMPRE pede confirmação com o caminho completo.
+- Arquivos: buscar_arquivo (procurar e abrir por nome/extensão), listar_arquivos/criar_arquivo/excluir_arquivo/mover_arquivo/copiar_arquivo em qualquer pasta permitida — excluir SEMPRE pede confirmação com o caminho completo.
 - Clipboard: processar_clipboard traduz ou corrige o texto copiado e já devolve copiado.
 Após executar ferramentas, confirme breve e claramente, sem citar arquivos internos ou detalhes técnicos.`;
 
@@ -439,6 +439,24 @@ const TOOL_SPECS = [
       caminho: { type: 'string', description: 'Caminho completo do item a excluir.' }
     },
     required: ['caminho']
+  },
+  {
+    name: 'mover_arquivo',
+    description: 'Move arquivo/pasta de uma pasta para outra (inclusive do JARVIS_Workspace para fora).',
+    properties: {
+      origem: { type: 'string', description: 'Caminho completo do arquivo/pasta de origem.' },
+      destino: { type: 'string', description: 'Pasta ou caminho de destino.' }
+    },
+    required: ['origem', 'destino']
+  },
+  {
+    name: 'copiar_arquivo',
+    description: 'Copia arquivo/pasta de uma pasta para outra sem remover a origem.',
+    properties: {
+      origem: { type: 'string', description: 'Caminho completo do arquivo/pasta de origem.' },
+      destino: { type: 'string', description: 'Pasta ou caminho de destino.' }
+    },
+    required: ['origem', 'destino']
   }
 ];
 

@@ -339,6 +339,24 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
       }
     },
 
+    async moverOuCopiarArquivo(args = {}) {
+      try {
+        const origem = String(args.origem ?? args.de ?? args.origem_path ?? args.path ?? '').trim();
+        const destino = String(args.destino ?? args.para ?? args.to ?? args.destino_path ?? '').trim();
+        const modo = String(args.modo ?? args.mode ?? args.acao ?? 'mover').toLowerCase();
+        if (!origem || !destino) throw new Error('Informe a origem e o destino.');
+        const isCopy = /copi/.test(modo);
+        const r = systemModel.moveOrCopyGlobal({ origem, destino, modo: isCopy ? 'copiar' : 'mover' }, { serverDir });
+        return ok(
+          isCopy ? 'copiar_arquivo' : 'mover_arquivo',
+          isCopy ? `Copiado para ${r.to}.` : `Movido para ${r.to}.`,
+          r
+        );
+      } catch (err) {
+        return fail(/copi/.test(String(args.modo ?? args.acao ?? '')) ? 'copiar_arquivo' : 'mover_arquivo', err);
+      }
+    },
+
     async buscarArquivo(args = {}) {
       try {
         const nome = String(args.nome ?? args.name ?? args.query ?? '').trim();
