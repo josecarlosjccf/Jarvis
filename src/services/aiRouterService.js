@@ -85,7 +85,7 @@ export class AiRouterService {
           method: 'POST',
           headers: { Authorization: `Bearer ${this.groqApiKey}`, Connection: 'keep-alive' },
           body: form,
-          signal: AbortSignal.timeout(10000)
+          signal: AbortSignal.timeout(6000)
         });
 
         if (res.status === 429) {
@@ -129,7 +129,7 @@ export class AiRouterService {
         Connection: 'keep-alive'
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(8000)
     });
 
     if (res.status === 429) {

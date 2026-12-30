@@ -6,7 +6,7 @@
 class PcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.chunkSamples = 320; // 20ms @ 16kHz
+    this.chunkSamples = 512; // 32ms @ 16kHz — menos overhead de WS, resposta imediata
     this.buffer = new Int16Array(this.chunkSamples);
     this.writeIndex = 0;
     this.sumSq = 0;

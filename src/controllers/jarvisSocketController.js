@@ -36,7 +36,7 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMI
         startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
         endOfSpeechSensitivity: 'END_SENSITIVITY_UNSPECIFIED',
         prefixPaddingMs: 80,
-        silenceDurationMs: 600
+        silenceDurationMs: 500
       },
       activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
     },
@@ -105,6 +105,10 @@ export function attachJarvisWebSocket({
     let speechActive = false;
     let silentChunkCount = 0;
     let fallbackBusy = false;
+    // Diagnóstico de latência: timestamp do último chunk de áudio do usuário
+    // e flag para logar uma vez por turno (fim da fala → 1º áudio/texto).
+    let lastUserAudioTs = 0;
+    let turnLatencyLogged = false;
 
     const sendToClient = (payload) => {
       if (clientWs.readyState === WebSocket.OPEN) {
@@ -203,7 +207,9 @@ export function attachJarvisWebSocket({
       fallbackBusy = true;
 
       try {
+        const tStt = Date.now();
         const transcript = await aiRouter.transcribeAudioGroq(pcmBuffer, 16000);
+        console.log(`[Latência][fallback] STT: ${Date.now() - tStt}ms`);
         if (!transcript || transcript.length < 2) return;
 
         sendToClient({ serverContent: { inputTranscription: { text: transcript } } });
@@ -263,12 +269,14 @@ export function attachJarvisWebSocket({
           }
         }
 
+        const tLlm = Date.now();
         const { text: reply } = await aiRouter.generateFallbackReply({
           history: turnHistory,
           systemPrompt: buildFullSystemPrompt(),
           executeTool: (name, args) => executeSystemTool(name, args, conversationHistory),
           onAction: (action) => sendToClient({ jarvisAction: action })
         });
+        console.log(`[Latência][fallback] LLM: ${Date.now() - tLlm}ms`);
 
         pushHistory('assistant', reply);
         sendToClient({ serverContent: { outputTranscription: { text: reply } } });
@@ -404,6 +412,19 @@ export function attachJarvisWebSocket({
           if (msg.serverContent.outputTranscription?.text) {
             currentOutputBuffer += msg.serverContent.outputTranscription.text;
           }
+          // Latência: fim da fala do usuário → primeiro áudio/texto do modelo.
+          if (!turnLatencyLogged && lastUserAudioTs > 0) {
+            const hasAudio = (msg.serverContent.modelTurn?.parts || []).some(
+              (p) => p.inlineData?.data
+            );
+            const hasText = !!msg.serverContent.outputTranscription?.text;
+            if (hasAudio || hasText) {
+              turnLatencyLogged = true;
+              console.log(
+                `[Latência] fim da fala → 1º áudio/texto: ${Date.now() - lastUserAudioTs}ms`
+              );
+            }
+          }
           if (msg.serverContent.turnComplete || msg.serverContent.interrupted) {
             pushHistory('user', currentInputBuffer);
             pushHistory('assistant', currentOutputBuffer);
@@ -520,6 +541,11 @@ export function attachJarvisWebSocket({
       } catch {
         // not a control message
       }
+      if (payload.includes('realtimeInput')) {
+        lastUserAudioTs = Date.now();
+        turnLatencyLogged = false;
+      }
+
       if (fallbackMode) {
         try {
           const parsed = JSON.parse(payload);
@@ -535,6 +561,8 @@ export function attachJarvisWebSocket({
       if (activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
         activeWs.send(adaptOutgoingPayload(payload, activeProfile));
       } else {
+        // Cap defensivo: evita crescimento ilimitado enquanto a sessão sobe.
+        if (pendingMessages.length > 500) pendingMessages.splice(0, pendingMessages.length - 500);
         pendingMessages.push(payload);
       }
     });

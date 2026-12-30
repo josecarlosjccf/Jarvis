@@ -45,8 +45,10 @@ export class AudioIO {
     // O limiar segue o piso de ruído ambiente (ventilador, teclado) — evita
     // transcrição alucinada de silêncio/ruído sem bloquear fala baixa.
     this.micNoiseFloor = 0.002;    // estimativa do ruído de fundo (RMS)
-    this.micGateHangover = 0;      // chunks de cauda após a fala (20ms cada)
-    this.micGateHoldover = 14;     // ~280ms de cauda para não cortar palavras
+    this.micGateHangover = 0;      // chunks de cauda após a fala (32ms cada)
+    this.micGateHoldover = 9;      // ~290ms de cauda para não cortar palavras
+    this.micPreBuffer = [];        // ~320ms de áudio pré-fala (início da frase)
+    this.micPreBufferMax = 10;
 
     if ('speechSynthesis' in window) {
       this.#selectPreferredPtBrVoice();
@@ -156,6 +158,11 @@ export class AudioIO {
     await this.captureCtx.audioWorklet.addModule('/js/audio/pcm-capture-worklet.js');
 
     const source = this.captureCtx.createMediaStreamSource(this.micStream);
+    // Ganho leve (~+3dB) para captura em volume normal sem precisar falar alto.
+    // O pipeline float32 + AGC absorve picos; o worklet clampa no Int16.
+    this.micGain = this.captureCtx.createGain();
+    this.micGain.gain.value = 1.4;
+
     this.micAnalyser = this.captureCtx.createAnalyser();
     this.micAnalyser.fftSize = 128;
     this.micAnalyser.smoothingTimeConstant = 0.72;
@@ -167,8 +174,9 @@ export class AudioIO {
 
       // Noise gate permissivo: limiar baixo — a fala passa sempre, só
       // silêncio/ruído estável prolongado é bloqueado.
-      const threshold = Math.max(0.003, Math.min(0.018, this.micNoiseFloor * 2));
+      const threshold = Math.max(0.0025, Math.min(0.015, this.micNoiseFloor * 2));
       const voiceActive = rms >= threshold;
+      const speechJustStarted = voiceActive && this.micGateHangover === 0;
       if (!voiceActive) {
         // chunk de ruído/silêncio: atualiza o piso de ruído devagar
         this.micNoiseFloor = this.micNoiseFloor * 0.97 + rms * 0.03;
@@ -181,24 +189,42 @@ export class AudioIO {
       } else if (this.micGateHangover > 0) {
         this.micGateHangover--;
       }
-      if ((voiceActive || this.micGateHangover > 0) && this.onMicChunk) {
+      const gated = voiceActive || this.micGateHangover > 0;
+      if (gated && this.onMicChunk) {
+        // Pré-buffer: ao detectar início de fala, envia o áudio retido (~320ms)
+        // para o VAD do servidor ter contexto e não cortar o começo da frase.
+        if (speechJustStarted && this.micPreBuffer.length > 0) {
+          for (const buf of this.micPreBuffer) this.onMicChunk(buf);
+          this.micPreBuffer.length = 0;
+        }
         this.onMicChunk(pcmBuffer);
+      } else if (!gated) {
+        this.micPreBuffer.push(pcmBuffer);
+        if (this.micPreBuffer.length > this.micPreBufferMax) {
+          this.micPreBuffer.shift();
+        }
       }
     };
 
     source.connect(this.micAnalyser);
-    source.connect(this.workletNode);
+    source.connect(this.micGain);
+    this.micGain.connect(this.workletNode);
   }
 
   stopCapture() {
     this.micLevel = 0;
     this.micGateHangover = 0;
+    this.micPreBuffer.length = 0;
     this.micAnalyser = null;
     this.stopAllPlayback();
 
     if (this.workletNode) {
       this.workletNode.disconnect();
       this.workletNode = null;
+    }
+    if (this.micGain) {
+      this.micGain.disconnect();
+      this.micGain = null;
     }
     if (this.captureCtx) {
       this.captureCtx.close();
