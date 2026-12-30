@@ -166,5 +166,8 @@ server.listen(ENV.PORT, '0.0.0.0', () => {
   for (const net of networkUrls) {
     console.log(`   Rede Wi-Fi  : ${net.url} (${net.iface})`);
   }
+  if (httpsServer) {
+    console.log(`   Celular     : https://localhost:${ENV.HTTPS_PORT} (PC) / https://<IP-do-PC>:${ENV.HTTPS_PORT} (celular — aceite o aviso do certificado 1x)`);
+  }
   console.log('==============================================================\n');
 });
