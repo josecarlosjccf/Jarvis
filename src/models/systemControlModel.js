@@ -1483,7 +1483,8 @@ public class AudioVol {
         || names[0];
 
       // 3) Detalhes do perfil: SSID real, autenticação e senha (key=clear).
-      const prof = await run('netsh', ['wlan', 'show', 'profile', `name="${match}"`, 'key=clear'], { timeout: 8000 });
+      // execFile passa o arg inteiro — sem aspas literais (netsh rejeita name="...").
+      const prof = await run('netsh', ['wlan', 'show', 'profile', `name=${match}`, 'key=clear'], { timeout: 8000 });
       const out = prof.stdout;
       const ssid = out.match(/Nome SSID\s*:\s*"([^"]+)"/i)?.[1]?.trim() || match;
       // netsh sai em OEM/CP850 — parse por linhas com trechos ASCII estáveis.
