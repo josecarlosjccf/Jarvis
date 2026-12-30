@@ -165,8 +165,10 @@ export class AudioIO {
       const { pcmBuffer, rms } = event.data;
       this.micLevel = Math.min(1, rms * 6.0);
 
-      // Noise gate adaptativo: limiar = piso de ruído × 4 (mín. 0.005, máx. 0.05)
-      const threshold = Math.max(0.005, Math.min(0.05, this.micNoiseFloor * 4));
+      // Noise gate adaptativo e permissivo: só corta ruído de fundo estável.
+      // O limiar segue o piso de ruído ambiente com margem generosa — a fala
+      // (mesmo baixa) passa sempre; silêncio/ventilador constante é bloqueado.
+      const threshold = Math.max(0.004, Math.min(0.03, this.micNoiseFloor * 3));
       const voiceActive = rms >= threshold;
       if (!voiceActive) {
         // chunk de ruído/silêncio: atualiza o piso de ruído devagar
