@@ -19,6 +19,7 @@ function filterSessionHistoryByTopic(sessionHistory, topic) {
 export function createToolExecutor({
   workspace,
   memory,
+  hardware,
   systemController,
   weatherController,
   timerController,
@@ -104,6 +105,25 @@ export function createToolExecutor({
       case 'status_bateria':
       case 'battery_status':
         return await systemController.statusBateria();
+      case 'status_rede':
+      case 'network_status':
+        return await systemController.statusRede();
+      case 'teste_ping':
+      case 'ping_test':
+        return await systemController.testePing(args);
+      case 'status_hardware':
+      case 'hardware_status': {
+        const h = await hardware.getStatusSummary();
+        const gpuTxt = h.gpuAvailable
+          ? `, GPU ${h.gpu}%${h.gpuTemp !== null ? ` a ${h.gpuTemp}°C` : ''}`
+          : '';
+        return {
+          success: true,
+          action: 'status_hardware',
+          message: `CPU ${h.cpu}%, RAM ${h.ramUsedGB}/${h.ramTotalGB} GB (${h.ramPercent}%)${gpuTxt}, uptime ${h.uptime}.`,
+          ...h
+        };
+      }
       case 'bloquear_tela':
       case 'lock_screen':
         return await systemController.bloquearTela();

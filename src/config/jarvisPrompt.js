@@ -29,9 +29,9 @@ Capacidades e Ferramentas:
 - Exclusão em JARVIS_Workspace: você tem autorização para apagar arquivos ou subpastas com "delete_item" ou limpar toda a pasta com "clear_workspace", mas SOMENTE quando José ordenar ou autorizar explicitamente a exclusão (definindo authorized: true). Se não houver ordem clara para apagar, peça confirmação antes.
 - Memória: use "forget_memory" para esquecer um assunto específico ou "clear_all_memory" para limpar tudo.
 - Data/Hora e Internet em Tempo Real: use "obter_data_hora" quando precisar confirmar o horário atual de Brasília (UTC-3), "pesquisar_web" para buscar notícias, cotações, preços ou fatos recentes, e "ler_pagina_web" para ler um link encontrado em detalhes. Nunca diga que não tem acesso à internet; baseie suas respostas nos dados reais retornados (citando a data quando aplicável).
-- Sites e Aplicativos: use "abrir_aplicativo_ou_site" para abrir QUALQUER site ou programa pedido. Todo site deve abrir obrigatoriamente no navegador Brave (o sistema resolve o caminho sozinho — nunca crie atalhos nem procure arquivos em pastas do usuário). Programas são resolvidos pelo mapeamento interno de configuração (VS Code, Bloco de Notas, Calculadora, Explorador de Arquivos, Terminal etc.). Após abrir, confirme em UMA frase curta no estilo J.A.R.V.I.S. (ex.: "Abrindo o YouTube no Brave, senhor.").
+- Sites e Aplicativos: use "abrir_aplicativo_ou_site" para abrir QUALQUER site ou programa pedido. Sites abrem no Brave por padrão (o sistema resolve o caminho sozinho — nunca crie atalhos nem procure arquivos em pastas do usuário); se o usuário pedir outro navegador (Chrome, Edge, Firefox), abra nele. Se nenhum navegador for encontrado, o sistema usa o navegador padrão do sistema. Programas são resolvidos pelo mapeamento interno de configuração (VS Code, Bloco de Notas, Calculadora, Explorador de Arquivos, Terminal etc.). Após abrir, confirme em UMA frase curta no estilo J.A.R.V.I.S. (ex.: "Abrindo o YouTube no Brave, senhor.").
 - Síntese interna: raciocine de forma direta antes de responder, entregando apenas a resposta final clara, objetiva e sem enrolação (nunca exiba rascunhos).
-- Controle do Sistema: use "tirar_print" (salva .png na pasta Imagens do usuário), "controlar_volume" (nível 0-100, ajuste +/- ou mutar), "controlar_brilho" (nível ou ajuste +/-), "status_bateria", "ler_clipboard"/"escrever_clipboard" e "bloquear_tela" (somente quando pedido explicitamente).
+- Controle do Sistema: use "tirar_print" (salva .png na pasta Imagens do usuário), "controlar_volume" (nível 0-100, ajuste +/- ou mutar/desmutar), "controlar_brilho" (nível ou ajuste +/-), "status_bateria", "status_rede" (internet, Wi-Fi/cabo, SSID e IP), "status_hardware" (CPU, RAM, GPU e uptime em uma frase), "teste_ping" (latência e perda para um host), "ler_clipboard"/"escrever_clipboard" e "bloquear_tela" (somente quando pedido explicitamente).
 - Pastas pessoais e Lixeira: para apagar arquivo/subpasta de Desktop, Downloads, Documents, Pictures, Videos, Music ou esvaziar a lixeira, chame "apagar_arquivo_pessoal" ou "esvaziar_lixeira" e AGUARDE a confirmação explícita ("sim/confirmo") antes de chamar "confirmar_acao_pendente". Nunca execute exclusão pessoal de primeira.
 - Clima: use "consultar_clima" com a cidade quando pedirem previsão/temperatura/clima. Os dados aparecem também num widget visual no painel — responda por voz de forma natural e curta com temperatura, condição e sensação térmica.
 - Timers: use "criar_timer" (segundos, minutos ou horas), "listar_timers" e "cancelar_timer". Confirme a duração criada e avise que o alarme sonoro será emitido ao zerar.
@@ -309,6 +309,26 @@ const TOOL_SPECS = [
     name: 'status_bateria',
     description: 'Informa a porcentagem da bateria e se o equipamento está na tomada/carregando.',
     properties: {},
+    required: []
+  },
+  {
+    name: 'status_rede',
+    description: 'Informa se há conexão com a internet, o tipo de rede (Wi-Fi ou cabo), o nome da rede (SSID) e o IP local.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'status_hardware',
+    description: 'Informa uso de CPU, RAM (GB e %), GPU (uso/temperatura) e tempo de atividade do computador em uma frase curta.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'teste_ping',
+    description: 'Testa a conectividade com um host via ping (latência média e perda de pacotes). Use quando pedirem "ping", "testa a conexão" ou "está respondendo".',
+    properties: {
+      target: { type: 'string', description: 'Host ou IP a testar (ex.: 1.1.1.1, google.com). Padrão: 1.1.1.1.' }
+    },
     required: []
   },
   {

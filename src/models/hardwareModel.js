@@ -111,4 +111,42 @@ export class HardwareModel {
       gpuAvailable: this.gpuAvailable
     };
   }
+
+  /** Resumo de hardware em uma frase curta para respostas por voz. */
+  async getStatusSummary() {
+    const snap = await this.getSnapshot();
+    const totalGB = os.totalmem() / (1024 ** 3);
+    const freeGB = os.freemem() / (1024 ** 3);
+    const usedGB = Math.max(0, totalGB - freeGB);
+
+    let gpuTemp = null;
+    if (this.gpuAvailable) {
+      try {
+        const { stdout } = await execFileAsync(
+          'nvidia-smi',
+          ['--query-gpu=temperature.gpu', '--format=csv,noheader,nounits'],
+          { timeout: 1200, windowsHide: true }
+        );
+        const t = parseInt(String(stdout).trim().split(/\r?\n/)[0], 10);
+        if (Number.isFinite(t)) gpuTemp = t;
+      } catch { /* GPU sem sensor de temperatura acessível */ }
+    }
+
+    const upSec = Math.floor(os.uptime());
+    const upH = Math.floor(upSec / 3600);
+    const upM = Math.floor((upSec % 3600) / 60);
+    const uptime = upH > 0 ? `${upH}h${String(upM).padStart(2, '0')}` : `${upM}min`;
+
+    return {
+      cpu: snap.cpu,
+      ramPercent: snap.ram,
+      ramUsedGB: Math.round(usedGB * 10) / 10,
+      ramTotalGB: Math.round(totalGB * 10) / 10,
+      gpu: snap.gpu,
+      gpuTemp,
+      gpuAvailable: snap.gpuAvailable,
+      uptime,
+      cores: os.cpus().length
+    };
+  }
 }

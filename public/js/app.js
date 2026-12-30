@@ -95,10 +95,11 @@ const socketClient = new JarvisSocketClient({
   onSetupComplete: () => {
     try {
       const saved = JSON.parse(localStorage.getItem('jarvis_voice_cfg') || '{}');
-      if (saved.voiceName === 'Aoede' && !window.__jarvisVoiceSynced) {
+      if ((saved.voiceName === 'Charon' || saved.voiceName === 'Aoede') && !window.__jarvisVoiceSynced) {
         window.__jarvisVoiceSynced = true;
-        socketClient.sendJson({ type: 'set_voice', voiceName: 'Aoede' });
+        socketClient.sendJson({ type: 'set_voice', voiceName: saved.voiceName });
       }
+      audioIO.setVoiceGender(saved.voiceName === 'Aoede' ? 'female' : 'male');
     } catch { /* noop */ }
     reactorUI.setState('listening');
   },
@@ -252,22 +253,18 @@ async function pollTelemetryWhenIdle() {
 
 function initVoiceConfigPanel() {
   const voiceSelect = document.getElementById('ttsVoiceSelect');
-  const vadRange = document.getElementById('vadRange');
-  const vadVal = document.getElementById('vadSensVal');
-  if (!voiceSelect || !vadRange) return;
+  if (!voiceSelect) return;
 
   const STORAGE_KEY = 'jarvis_voice_cfg';
-  let cfg = { voiceName: 'Charon', vad: 0.022 };
+  let cfg = { voiceName: 'Charon' };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     if (saved.voiceName === 'Charon' || saved.voiceName === 'Aoede') cfg.voiceName = saved.voiceName;
-    if (Number.isFinite(Number(saved.vad))) cfg.vad = Number(saved.vad);
   } catch { /* defaults */ }
 
   const applyAndSave = (sendWs = false) => {
     voiceSelect.value = cfg.voiceName;
-    vadRange.value = String(cfg.vad);
-    vadVal.textContent = `${Number(cfg.vad).toFixed(3)}`;
+    audioIO.setVoiceGender(cfg.voiceName === 'Aoede' ? 'female' : 'male');
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
     if (sendWs && socketClient.isOpen()) {
       socketClient.sendJson({ type: 'set_voice', voiceName: cfg.voiceName });
@@ -277,10 +274,6 @@ function initVoiceConfigPanel() {
   voiceSelect.addEventListener('change', () => {
     cfg.voiceName = voiceSelect.value === 'Aoede' ? 'Aoede' : 'Charon';
     applyAndSave(true);
-  });
-  vadRange.addEventListener('input', () => {
-    cfg.vad = parseFloat(vadRange.value);
-    applyAndSave(false);
   });
 
   applyAndSave(false);

@@ -108,6 +108,44 @@ export function detectIntent(rawText) {
     return { tool: 'consultar_clima', args: cidade ? { cidade } : {} };
   }
 
+  /* ---------- Mudo / Volume ---------- */
+  if (/\b(muta|mutar|mudo|silencia|silenciar|silencio|tira o som|bota no mudo|deixa no mudo)\b/.test(t) &&
+      !/\b(desmuta|desmutar|desmudo|tira do mudo|volta o som|reativa o som|liga o som)\b/.test(t)) {
+    return { tool: 'controlar_volume', args: { mutar: true } };
+  }
+  if (/\b(desmuta|desmutar|desmudo|tira do mudo|volta o som|reativa o som|liga o som|tira do silencio)\b/.test(t)) {
+    return { tool: 'controlar_volume', args: { mutar: false } };
+  }
+  if (/\bvolume\b/.test(t)) {
+    const num = firstNumber(t);
+    if (/\b(diminui|diminuir|abaixa|abaixar|baixa|menos)\b/.test(t)) {
+      return { tool: 'controlar_volume', args: { ajuste: num !== null ? -Math.abs(num) : -10 } };
+    }
+    if (/\b(aumenta|aumentar|sobe|subir|mais alto|maxima|maximo)\b/.test(t)) {
+      return { tool: 'controlar_volume', args: { ajuste: num !== null ? Math.abs(num) : 10 } };
+    }
+    if (num !== null) return { tool: 'controlar_volume', args: { nivel: Math.min(100, num) } };
+    return { tool: 'controlar_volume', args: {} };
+  }
+
+  /* ---------- Ping / teste de conectividade ---------- */
+  if (/\bping\b/.test(t) ||
+      /\b(testa|testar|verifica|checa|medir|medicao)\b.{0,25}\b(conexao|conectividade|latencia|internet|rede)\b/.test(t)) {
+    const hostM = t.match(/\b(\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9][a-z0-9-]*\.[a-z]{2,})\b/);
+    return { tool: 'teste_ping', args: hostM ? { target: hostM[1] } : {} };
+  }
+
+  /* ---------- Rede / Internet ---------- */
+  if (/\b(internet|rede|wi-?fi|wifi|conexao|conectado|conectada|online|estou offline|caiu a internet)\b/.test(t) &&
+      !/\b(abre|abrir|site|app|aplicativo|programa)\b/.test(t)) {
+    return { tool: 'status_rede', args: {} };
+  }
+
+  /* ---------- Hardware ---------- */
+  if (/\b(cpu|processador|memoria ram|\bram\b|gpu|placa de video|vga|hardware|desempenho|uptime|uso do pc|uso do computador)\b/.test(t)) {
+    return { tool: 'status_hardware', args: {} };
+  }
+
   /* ---------- Abrir site / aplicativo ---------- */
   const openTarget = extractAfterVerb(t, 'abre|abrir|abra|open|inicia|iniciar|executa|executar|roda|rode|lança|lanca|coloca|bota|dispara');
   if (openTarget && openTarget.length >= 2 && openTarget.length <= 80) {

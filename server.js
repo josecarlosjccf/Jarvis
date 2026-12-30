@@ -58,6 +58,7 @@ const documentController = createDocumentController({ documentModel });
 const executeSystemTool = createToolExecutor({
   workspace,
   memory,
+  hardware,
   systemController,
   weatherController,
   timerController,

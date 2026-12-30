@@ -22,7 +22,10 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
         const alvo = String(args.alvo || args.alvo || args.nome || args.site || '').trim();
         const result = await systemModel.openAppOrSite(alvo);
         const descricao = describeOpenTarget(alvo);
-        const kindLabel = result.kind === 'site' || result.kind === 'url' ? 'no Brave' : '';
+        const BROWSER_LABEL = { brave: 'Brave', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
+        const kindLabel = result.kind === 'site' || result.kind === 'url' || result.kind === 'browser' || result.kind === 'search'
+          ? `no ${BROWSER_LABEL[result.browser] || 'navegador'}`
+          : '';
         return ok(
           'abrir_aplicativo_ou_site',
           `Abrindo ${descricao} ${kindLabel}.`.replace(/\s+/g, ' ').trim(),
@@ -61,6 +64,44 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
         );
       } catch (err) {
         return fail('status_bateria', err);
+      }
+    },
+
+    async testePing(args = {}) {
+      try {
+        const alvo = String(args.target ?? args.alvo ?? args.host ?? '1.1.1.1').trim() || '1.1.1.1';
+        const r = await systemModel.pingTest(alvo);
+        if (!r.online) {
+          return ok('teste_ping', `Sem resposta de ${r.target}, senhor. 100% de perda.`, r);
+        }
+        const avgTxt = r.avgMs !== null ? `${r.avgMs}ms de média` : 'latência variável';
+        const lossTxt = r.lossPercent > 0 ? `, ${r.lossPercent}% de perda` : ', sem perda';
+        return ok(
+          'teste_ping',
+          `Ping para ${r.target}: ${avgTxt}${lossTxt}, senhor.`,
+          r
+        );
+      } catch (err) {
+        return fail('teste_ping', err);
+      }
+    },
+
+    async statusRede() {
+      try {
+        const net = await systemModel.getNetworkStatus();
+        if (!net.online) {
+          return ok('status_rede', 'Sem conexão com a internet no momento, senhor.', { ...net });
+        }
+        const meio = net.medium === 'wifi' ? 'Wi-Fi' : net.medium === 'cabo' ? 'cabo de rede' : 'rede';
+        const ssidTxt = net.ssid ? ` "${net.ssid}"` : '';
+        const ipTxt = net.ip ? `, IP ${net.ip}` : '';
+        return ok(
+          'status_rede',
+          `Conectado via ${meio}${ssidTxt}${ipTxt}, senhor.`,
+          { ...net }
+        );
+      } catch (err) {
+        return fail('status_rede', err);
       }
     },
 

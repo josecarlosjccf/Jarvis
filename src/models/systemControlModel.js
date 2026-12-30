@@ -7,7 +7,10 @@ import {
   resolveSiteUrl,
   resolveApp,
   looksLikeUrl,
-  resolveWindowCandidates
+  resolveWindowCandidates,
+  BROWSERS,
+  resolveBrowserId,
+  extractBrowserOnly
 } from '../../JARVIS_Server/config/appsConfig.js';
 
 const execFileAsync = promisify(execFile);
@@ -46,6 +49,17 @@ async function runPs(script, timeout = DEFAULT_TIMEOUT) {
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', psEncoded(script)],
     { timeout }
   );
+}
+
+/**
+ * Envia teclas de mídia do Windows via WScript.Shell.SendKeys.
+ * vk: 173 = mute, 174 = volume down, 175 = volume up.
+ */
+async function winSendVolumeKeys(vks, timeout = 15000) {
+  const body = vks
+    .map((vk) => `$ws.SendKeys([string][char]${vk}); Start-Sleep -Milliseconds 70;`)
+    .join('\n');
+  return runPs(`$ws = New-Object -ComObject WScript.Shell\n${body}\n'OK'`, timeout);
 }
 
 /* ------------------------------------------------------------------ */
@@ -299,52 +313,112 @@ export class SystemControlModel {
 
   /* ---------------- Abertura de sites / aplicativos ---------------- */
 
-  async openUrl(url) {
+  /** Caminhos de executáveis de navegador no Windows (env vars, sem hardcode). */
+  static winBrowserExeCandidates(browserId) {
+    const pf = process.env.ProgramFiles || 'C:\\Program Files';
+    const pfx = process.env['ProgramFiles(x86)'] || pf;
+    const lad = process.env.LOCALAPPDATA || '';
+    switch (browserId) {
+      case 'brave':
+        return [
+          lad && path.join(lad, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+          path.join(pf, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+          path.join(pfx, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe')
+        ].filter(Boolean);
+      case 'chrome':
+        return [
+          lad && path.join(lad, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          path.join(pfx, 'Google', 'Chrome', 'Application', 'chrome.exe')
+        ].filter(Boolean);
+      case 'edge':
+        return [
+          path.join(pfx, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+          path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe')
+        ];
+      case 'firefox':
+        return [
+          path.join(pf, 'Mozilla Firefox', 'firefox.exe'),
+          path.join(pfx, 'Mozilla Firefox', 'firefox.exe')
+        ];
+      default:
+        return [];
+    }
+  }
+
+  /** Localiza o executável de um navegador no Windows (paths conhecidos + PATH). */
+  async findWinBrowserExe(browserId) {
+    for (const p of SystemControlModel.winBrowserExeCandidates(browserId)) {
+      try {
+        if (fs.existsSync(p)) return p;
+      } catch { /* tenta próximo */ }
+    }
+    for (const name of BROWSERS[browserId]?.win || []) {
+      const w = await run('where', [name], { timeout: 4000 });
+      const exe = w.stdout.trim().split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+      if (exe && fs.existsSync(exe)) return exe;
+    }
+    return null;
+  }
+
+  /**
+   * Abre uma URL. Ordem: navegador pedido -> Brave -> navegador padrão do SO.
+   * `browser` aceita id ('brave'|'chrome'|'edge'|'firefox') ou texto livre.
+   */
+  async openUrl(url, browser = null) {
     const target = String(url || '').trim();
     if (!target) throw new Error('Nenhum destino informado.');
+    const reqBrowser = resolveBrowserId(browser) || (browser ? String(browser).toLowerCase() : null);
+    const order = reqBrowser && BROWSERS[reqBrowser] && reqBrowser !== 'brave'
+      ? [reqBrowser, 'brave']
+      : ['brave'];
 
     if (IS_WIN) {
-      const candidates = [
-        process.env.ProgramFiles && path.join(process.env.ProgramFiles, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
-        process.env['ProgramFiles(x86)'] && path.join(process.env['ProgramFiles(x86)'], 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
-        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe')
-      ].filter(Boolean);
-
-      for (const bravePath of candidates) {
-        if (fs.existsSync(bravePath)) {
+      for (const bid of order) {
+        const exe = await this.findWinBrowserExe(bid);
+        if (exe) {
           try {
-            const child = spawn(bravePath, [target], { detached: true, stdio: 'ignore', windowsHide: false });
+            const child = spawn(exe, [target], { detached: true, stdio: 'ignore', windowsHide: false });
             child.unref();
-            return { openedWith: 'brave.exe', path: bravePath };
+            return { openedWith: path.basename(exe), browser: bid };
           } catch { /* tenta próximo */ }
         }
       }
-      await run('cmd.exe', ['/d', '/s', '/c', 'start', '""', 'brave', target], { timeout: 6000 });
-      return { openedWith: 'start brave' };
+      // Fallback final: navegador padrão do sistema
+      await run('cmd.exe', ['/d', '/s', '/c', 'start', '""', target], { timeout: 6000 });
+      return { openedWith: 'navegador padrão do sistema' };
     }
 
     if (IS_LINUX) {
-      const order = [
-        ['brave-browser', [target]],
-        ['brave', [target]],
-        ['flatpak', ['run', 'com.brave.Browser', target]],
-        ['snap', ['run', 'brave', target]]
-      ];
-      for (const [cmd, args] of order) {
-        const bin = cmd === 'flatpak' || cmd === 'snap' ? cmd : await findLinuxCmd([cmd]);
-        if (!bin) continue;
-        try {
-          const child = spawn(bin, args, { detached: true, stdio: 'ignore' });
-          child.unref();
-          return { openedWith: bin };
-        } catch { /* tenta próximo */ }
+      for (const bid of order) {
+        for (const spec of BROWSERS[bid]?.linux || []) {
+          try {
+            if (spec.startsWith('flatpak:')) {
+              const child = spawn('flatpak', ['run', spec.slice(8), target], { detached: true, stdio: 'ignore' });
+              child.unref();
+              return { openedWith: `flatpak ${spec.slice(8)}`, browser: bid };
+            }
+            if (spec.startsWith('snap:')) {
+              const child = spawn('snap', ['run', spec.slice(5), target], { detached: true, stdio: 'ignore' });
+              child.unref();
+              return { openedWith: `snap ${spec.slice(5)}`, browser: bid };
+            }
+            const bin = await findLinuxCmd([spec]);
+            if (bin) {
+              const child = spawn(bin, [target], { detached: true, stdio: 'ignore' });
+              child.unref();
+              return { openedWith: bin, browser: bid };
+            }
+          } catch { /* tenta próximo */ }
+        }
       }
+      // Fallback final: navegador padrão do sistema
       try {
         const child = spawn('xdg-open', [target], { detached: true, stdio: 'ignore' });
         child.unref();
-        return { openedWith: 'xdg-open' };
+        return { openedWith: 'xdg-open (padrão do sistema)' };
       } catch {
-        throw new Error('Navegador Brave não encontrado neste sistema.');
+        throw new Error('Nenhum navegador encontrado neste sistema.');
       }
     }
 
@@ -355,15 +429,24 @@ export class SystemControlModel {
     const target = String(rawTarget || '').trim();
     if (!target) throw new Error('Informe o aplicativo ou site a abrir.');
 
+    // Pedido explícito só de navegador ("abre o chrome", "inicia o firefox")
+    const browserOnly = extractBrowserOnly(target);
+    if (browserOnly) {
+      const r = await this.openUrl('about:blank', browserOnly.browserId);
+      return { kind: 'browser', browser: browserOnly.browserId, url: 'about:blank', ...r };
+    }
+    // Navegador mencionado junto do destino ("youtube no firefox")
+    const browserHint = resolveBrowserId(target);
+
     const siteUrl = resolveSiteUrl(target);
     if (siteUrl) {
-      const r = await this.openUrl(siteUrl);
+      const r = await this.openUrl(siteUrl, browserHint);
       return { kind: 'site', url: siteUrl, ...r };
     }
 
     if (looksLikeUrl(target)) {
       const url = /^https?:\/\//i.test(target) ? target : `https://${target}`;
-      const r = await this.openUrl(url);
+      const r = await this.openUrl(url, browserHint);
       return { kind: 'url', url, ...r };
     }
 
@@ -402,7 +485,7 @@ export class SystemControlModel {
     }
 
     const url = `https://www.google.com/search?q=${encodeURIComponent(target)}`;
-    const r = await this.openUrl(url);
+    const r = await this.openUrl(url, browserHint);
     return { kind: 'search', url, ...r };
   }
 
@@ -614,12 +697,21 @@ public class AudioVol {
   public static void Set(float v) { Ep().SetMasterVolumeLevelScalar(v, Guid.Empty); }
 }
 "@ -ErrorAction SilentlyContinue
-[AudioVol]::Set(${scalar}f)
+[AudioVol]::Set([single]${scalar})
 'OK'
 `;
       const r = await runPs(script, 8000);
       if (r.stdout.includes('OK')) return { volume: clamped };
-      throw new Error('Falha ao ajustar o volume no Windows.');
+
+      // Fallback: teclas de volume do Windows (VK_VOLUME_DOWN=174, VK_VOLUME_UP=175)
+      const cur = await this.getVolume();
+      const base = cur === null ? 50 : cur;
+      const diff = clamped - base;
+      if (diff === 0) return { volume: clamped, via: 'already' };
+      const steps = Math.min(60, Math.max(1, Math.round(Math.abs(diff) / 2)));
+      const key = diff > 0 ? 175 : 174;
+      await winSendVolumeKeys(Array(steps).fill(key));
+      return { volume: clamped, via: 'sendkeys', approximate: true };
     }
     if (IS_LINUX) {
       if (await linuxHas('wpctl')) {
@@ -685,6 +777,10 @@ public class AudioVol {
 `;
       const r = await runPs(script, 8000);
       if (r.stdout.includes('OK')) return { muted: m };
+
+      // Fallback: VK_VOLUME_MUTE alterna o mudo (estado exato indisponível)
+      const k = await winSendVolumeKeys([173], 8000);
+      if (k.stdout.includes('OK')) return { muted: m, via: 'sendkeys', toggled: true };
       throw new Error('Falha ao alterar o mudo no Windows.');
     }
     if (IS_LINUX) {
@@ -937,9 +1033,18 @@ public class AudioVol {
               ? 9
               : -1;
 
-      const listScript =
-        "Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowHandle -ne 0 } | ForEach-Object { \"$($_.MainWindowHandle)|$($_.ProcessName)|$($_.MainWindowTitle)\" }";
-      const listRes = await runPs(listScript, 6000);
+      // MainWindowTitle vem vazio para o Explorer no Win11; complementa com
+      // as janelas do shell via COM (Shell.Application.Windows -> HWND + nome).
+      const listScript = `
+Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowHandle -ne 0 } | ForEach-Object { "$($_.MainWindowHandle)|$($_.ProcessName)|$($_.MainWindowTitle)" }
+try {
+  $shell = New-Object -ComObject Shell.Application
+  foreach ($w in @($shell.Windows())) {
+    try { "$($w.HWND)|explorer|$($w.Name)" } catch {}
+  }
+} catch {}
+`;
+      const listRes = await runPs(listScript, 8000);
       const windows = listRes.stdout
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -947,7 +1052,8 @@ public class AudioVol {
         .map((line) => {
           const [hwnd, proc, ...titleParts] = line.split('|');
           return { hwnd: hwnd.trim(), proc: (proc || '').trim(), title: titleParts.join('|').trim() };
-        });
+        })
+        .filter((w, i, arr) => arr.findIndex((x) => x.hwnd === w.hwnd) === i);
 
       const { query: q, procs, aliases, wantsShell } = resolveWindowCandidates(rawTarget);
       const filtered = wantsShell
@@ -1031,29 +1137,123 @@ else { [WinUtil]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | O
     throw new Error(`Controle de janelas não suportado em ${this.platform}.`);
   }
 
+  /* ------------------------------ Ping ----------------------------- */
+
+  /**
+   * Testa conectividade com um host (padrão 1.1.1.1).
+   * Aceita apenas hostname/IPv4 seguros (sem espaços nem metacaracteres).
+   */
+  async pingTest(target = '1.1.1.1') {
+    const host = String(target || '1.1.1.1').trim();
+    if (!/^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,252})$/.test(host) || host.includes('..')) {
+      throw new Error('Destino de ping inválido.');
+    }
+    const args = IS_WIN ? ['-n', '4', '-w', '2000', host] : ['-c', '4', '-W', '2', host];
+    const r = await run('ping', args, { timeout: 15000 });
+    // Saída do ping vem em OEM/CP850 no Windows — normaliza espaços e acentos.
+    const flat = r.stdout.replace(/\s+/g, ' ');
+
+    // "Mínimo = Xms, Máximo = Yms, Média = Zms" — o ÚLTIMO "= Nms" é a média.
+    const msAll = [...flat.matchAll(/=\s*(\d+)\s*ms/gi)].map((m) => parseInt(m[1], 10));
+    const avgMs = msAll.length ? msAll[msAll.length - 1] : null;
+
+    // pt-BR: "Perdidos = 0 (0% de perda)" | en: "Lost = 0 (0% loss)"
+    const lossM = flat.match(/\((\d+)%[^)]*(?:perda|loss)/i);
+    const recvM = flat.match(/(?:Recebidos|Received)\s*=\s*(\d+)/i);
+    const replies = (flat.match(/TTL=/gi) || []).length;
+    const received = recvM ? parseInt(recvM[1], 10) : replies;
+    const online = received > 0 || /tempo[=<]/i.test(flat) || /time[=<]/i.test(flat);
+
+    return {
+      target: host,
+      online,
+      replies: received,
+      avgMs,
+      lossPercent: lossM ? parseInt(lossM[1], 10) : (online ? 0 : 100)
+    };
+  }
+
+  /* ------------------------- Rede / Internet ------------------------ */
+
+  async pingOnce(host = '1.1.1.1') {
+    const args = IS_WIN ? ['-n', '1', '-w', '2000', host] : ['-c', '1', '-W', '2', host];
+    const r = await run('ping', args, { timeout: 6000 });
+    return /ttl=/i.test(r.stdout) || /tempo=/i.test(r.stdout) || /time=/i.test(r.stdout);
+  }
+
+  async getNetworkStatus() {
+    const online = await this.pingOnce('1.1.1.1');
+    let medium = 'desconhecido';
+    let ssid = null;
+    let ip = null;
+
+    if (IS_WIN) {
+      const wlan = await run('netsh', ['wlan', 'show', 'interfaces'], { timeout: 6000 });
+      if (wlan.ok) {
+        const ssidM = wlan.stdout.match(/^\s*SSID\s*:\s*(.+)$/m);
+        if (ssidM && ssidM[1].trim()) {
+          ssid = ssidM[1].trim();
+          medium = 'wifi';
+        }
+      }
+      if (medium === 'desconhecido' || (medium === 'wifi' && !ssid)) {
+        // netsh wlan exige admin; Get-NetConnectionProfile devolve o nome do
+        // perfil (geralmente o SSID) sem elevação.
+        const prof = await runPs(
+          "Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { \"$($_.InterfaceAlias)|$($_.Name)\" }",
+          7000
+        );
+        const parts = (prof.stdout.trim().split(/\r?\n/).pop() || '').split('|');
+        const alias = (parts[0] || '').trim();
+        const profileName = (parts[1] || '').trim();
+        if (medium === 'desconhecido' && alias) {
+          medium = /wi-?fi|wlan|wireless/i.test(alias) ? 'wifi' : 'cabo';
+        }
+        if (medium === 'wifi' && !ssid && profileName) ssid = profileName;
+      }
+      const ipRes = await runPs(
+        "(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -match '^\\d+\\.\\d+\\.\\d+\\.\\d+$' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress",
+        7000
+      );
+      const ipVal = (ipRes.stdout.trim().split(/\r?\n/).pop() || '').trim();
+      ip = /^\d+\.\d+\.\d+\.\d+$/.test(ipVal) ? ipVal : null;
+    } else if (IS_LINUX) {
+      const nm = await findLinuxCmd(['nmcli']);
+      if (nm) {
+        const devs = await run(nm, ['-t', '-f', 'DEVICE,TYPE,STATE', 'device'], { timeout: 5000 });
+        const wifiUp = devs.stdout.split(/\r?\n/).some((l) => /wifi|wireless/i.test(l) && /connected/i.test(l));
+        const ethUp = devs.stdout.split(/\r?\n/).some((l) => /ethernet|wired/i.test(l) && /connected/i.test(l));
+        if (wifiUp) {
+          medium = 'wifi';
+          const s = await run(nm, ['-t', '-f', 'active,ssid', 'dev', 'wifi'], { timeout: 5000 });
+          const line = s.stdout.split(/\r?\n/).map((x) => x.trim()).find((x) => x.startsWith('yes'));
+          if (line) {
+            const cols = line.split(':');
+            ssid = cols.slice(1).join(':').replace(/\\:/g, ':').trim() || null;
+          }
+        } else if (ethUp) {
+          medium = 'cabo';
+        }
+      }
+      if (medium === 'desconhecido') {
+        const rt = await run('ip', ['route'], { timeout: 4000 });
+        if (/default/.test(rt.stdout)) medium = 'cabo';
+      }
+      const ipRes = await run('ip', ['-4', '-o', 'addr', 'show', 'scope', 'global'], { timeout: 4000 });
+      const ipM = ipRes.stdout.match(/inet\s+(\d+\.\d+\.\d+\.\d+)/);
+      ip = ipM ? ipM[1] : null;
+    }
+
+    return { online, medium, ssid, ip };
+  }
+
   /* ---------------------- Nova Guia Navegador ---------------------- */
 
   async newBrowserTab({ browser = 'brave', url = '' } = {}) {
     const useChrome = /chrome/i.test(String(browser));
     if (url && /^https?:\/\//i.test(String(url).trim())) {
-      if (!useChrome) return this.openUrl(url.trim());
-      if (IS_WIN) {
-        const child = spawn('cmd.exe', ['/d', '/s', '/c', 'start', '""', 'chrome', url.trim()], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true
-        });
-        child.unref();
-        return { openedWith: 'chrome', url: url.trim() };
-      }
-      if (IS_LINUX) {
-        const cmd = await findLinuxCmd(['google-chrome', 'chromium', 'chromium-browser']);
-        if (cmd) {
-          const child = spawn(cmd, [url.trim()], { detached: true, stdio: 'ignore' });
-          child.unref();
-          return { openedWith: cmd, url: url.trim() };
-        }
-      }
+      const r = await this.openUrl(url.trim(), browser);
+      return { openedWith: r.openedWith, browser: r.browser, url: url.trim() };
     }
 
     const appTitle = useChrome ? 'Chrome' : 'Brave';

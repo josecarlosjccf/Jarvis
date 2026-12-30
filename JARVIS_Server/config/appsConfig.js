@@ -186,6 +186,84 @@ export function listKnownTargets() {
 }
 
 /**
+ * Navegadores conhecidos -> comandos de execução por plataforma.
+ * - win: nomes tentados via `where`/App Paths; caminhos completos são
+ *   resolvidos dinamicamente em systemControlModel (env vars, sem hardcode).
+ * - linux: comandos do PATH; prefixos especiais:
+ *   'flatpak:<app-id>' e 'snap:<nome>' são expandidos na execução.
+ * Ordem de fallback global: navegador pedido -> Brave -> navegador padrão do SO.
+ */
+export const BROWSERS = {
+  brave: {
+    aliases: ['brave', 'navegador brave', 'brave browser'],
+    win: ['brave'],
+    linux: ['brave-browser', 'brave', 'flatpak:com.brave.Browser', 'snap:brave']
+  },
+  chrome: {
+    aliases: ['chrome', 'google chrome', 'navegador chrome'],
+    win: ['chrome', 'google-chrome'],
+    linux: ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']
+  },
+  edge: {
+    aliases: ['edge', 'microsoft edge', 'navegador edge'],
+    win: ['msedge'],
+    linux: ['microsoft-edge', 'microsoft-edge-stable', 'microsoft-edge-dev']
+  },
+  firefox: {
+    aliases: ['firefox', 'navegador firefox'],
+    win: ['firefox'],
+    linux: ['firefox']
+  }
+};
+
+/**
+ * Resolve um nome de navegador para seu id ('brave'|'chrome'|'edge'|'firefox').
+ * Retorna null se o texto não mencionar navegador específico.
+ * "navegador" sozinho => null (usa o padrão Brave -> SO).
+ */
+export function resolveBrowserId(raw) {
+  const key = normalizeKey(raw);
+  if (!key) return null;
+  for (const [id, b] of Object.entries(BROWSERS)) {
+    const hit = b.aliases.some((a) => {
+      const alias = normalizeKey(a);
+      if (!alias) return false;
+      const re = new RegExp(`(^|\\s)${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+      return re.test(key);
+    });
+    if (hit) return id;
+  }
+  return null;
+}
+
+/**
+ * Detecta se o texto é APENAS um pedido de navegador ("abre o chrome",
+ * "inicia o firefox") sem site/app — retorna { browserId } ou null.
+ */
+export function extractBrowserOnly(raw) {
+  const key = normalizeKey(raw);
+  const bid = resolveBrowserId(key);
+  if (!bid) return null;
+  const b = BROWSERS[bid];
+  let rest = ` ${key} `;
+  for (const a of b.aliases) {
+    const alias = normalizeKey(a).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    rest = rest.replace(new RegExp(`\\b${alias}\\b`, 'g'), ' ');
+  }
+  rest = rest
+    .replace(/\b(navegador|browser|navegadores|internet|por favor|pf|ai|o|a|os|as|um|uma|pra|para|no|na)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Sobras como "abre", "inicia", verbos de abertura são ignoradas
+  const verbs = /^(abre|abrir|abra|open|inicia|iniciar|executa|executar|roda|rode|lança|lanca|coloca|bota|dispara|quero|pode|poderia)?$/;
+  const leftover = rest.split(' ').filter(Boolean);
+  if (leftover.length === 0 || leftover.every((w) => verbs.test(w))) {
+    return { browserId: bid };
+  }
+  return null;
+}
+
+/**
  * Mapa case-insensitive de apelidos para busca precisa de janelas abertas (Win & Linux).
  */
 export const WINDOW_ALIASES = [

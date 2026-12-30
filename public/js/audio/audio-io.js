@@ -35,6 +35,7 @@ export class AudioIO {
     this.micLevel = 0;
     this.isFallbackSpeaking = false;
     this.selectedTtsVoice = null;
+    this.voiceGender = null; // 'male' | 'female' — preferência do seletor Charon/Aoede
     this.ttsRate = 1.04;
     this.ttsVolume = 1.0;
     this.ttsVoiceUri = '';
@@ -44,6 +45,13 @@ export class AudioIO {
       this.#selectPreferredPtBrVoice();
       window.speechSynthesis.onvoiceschanged = () => this.#selectPreferredPtBrVoice();
     }
+  }
+
+  /** Preferência de gênero da voz (Charon=male, Aoede=female) — aplica já na próxima fala. */
+  setVoiceGender(gender) {
+    this.voiceGender = gender === 'female' ? 'female' : gender === 'male' ? 'male' : null;
+    this.selectedTtsVoice = null;
+    this.#selectPreferredPtBrVoice();
   }
 
   #selectPreferredPtBrVoice() {
@@ -59,10 +67,24 @@ export class AudioIO {
       }
     }
     if (this.selectedTtsVoice) return this.selectedTtsVoice;
-    const preferred = ptVoices.find((v) =>
-      /antonio|daniel|felipe|ricardo|thiago|male|homem/i.test(v.name)
-    );
-    this.selectedTtsVoice = preferred || ptVoices[0] || null;
+
+    const FEMALE_RE = /maria|luciana|fernanda|joana|ana|female|feminina|woman|helena|francisca|leticia|beatriz/i;
+    const MALE_RE = /daniel|felipe|ricardo|thiago|joao|joão|antonio|antônio|homem|male|paulo|william|george/i;
+
+    let pick = null;
+    if (this.voiceGender === 'female') {
+      pick = ptVoices.find((v) => FEMALE_RE.test(v.name)) ||
+        ptVoices.find((v) => !MALE_RE.test(v.name));
+    } else if (this.voiceGender === 'male') {
+      pick = ptVoices.find((v) => MALE_RE.test(v.name) && !FEMALE_RE.test(v.name)) ||
+        ptVoices.find((v) => MALE_RE.test(v.name));
+    }
+    if (!pick) {
+      pick = ptVoices.find((v) =>
+        /antonio|daniel|felipe|ricardo|thiago|male|homem/i.test(v.name)
+      );
+    }
+    this.selectedTtsVoice = pick || ptVoices[0] || null;
     return this.selectedTtsVoice;
   }
 
