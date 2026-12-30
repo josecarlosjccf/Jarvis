@@ -273,7 +273,11 @@ export class AudioIO {
     if (!('speechSynthesis' in window) || !text) return;
     window.speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
+    // Evita que o TTS soletre siglas/nome: "J.A.R.V.I.S." -> "Járvis".
+    const spoken = String(text)
+      .replace(/J\.?\s*A\.?\s*R\.?\s*V\.?\s*I\.?\s*S\.?/gi, 'Járvis')
+      .replace(/\bJARVIS\b/gi, 'Járvis');
+    const utterance = new SpeechSynthesisUtterance(spoken);
     utterance.lang = 'pt-BR';
     utterance.pitch = 0.92;
     utterance.rate = this.ttsRate;
