@@ -41,6 +41,12 @@ export class AudioIO {
     this.ttsVoiceUri = '';
     this.freqScratch = new Uint8Array(64);
 
+    // Portão de ruído: só envia áudio ao servidor quando há voz de verdade.
+    // Evita que ruído/silêncio vire transcrição alucinada (ex.: "ping" fantasma).
+    this.micGateThreshold = 0.014;  // RMS mínimo (~-37dB) para considerar fala
+    this.micGateHangover = 0;       // chunks de cauda após a fala (20ms cada)
+    this.micGateHoldover = 5;       // ~100ms de cauda para não cortar palavras
+
     if ('speechSynthesis' in window) {
       this.#selectPreferredPtBrVoice();
       window.speechSynthesis.onvoiceschanged = () => this.#selectPreferredPtBrVoice();
@@ -157,7 +163,15 @@ export class AudioIO {
     this.workletNode.port.onmessage = (event) => {
       const { pcmBuffer, rms } = event.data;
       this.micLevel = Math.min(1, rms * 6.0);
-      if (this.onMicChunk) {
+
+      // Noise gate: passa o chunk se RMS acima do limiar ou dentro da cauda.
+      const voiceActive = rms >= this.micGateThreshold;
+      if (voiceActive) {
+        this.micGateHangover = this.micGateHoldover;
+      } else if (this.micGateHangover > 0) {
+        this.micGateHangover--;
+      }
+      if ((voiceActive || this.micGateHangover > 0) && this.onMicChunk) {
         this.onMicChunk(pcmBuffer);
       }
     };
@@ -168,6 +182,7 @@ export class AudioIO {
 
   stopCapture() {
     this.micLevel = 0;
+    this.micGateHangover = 0;
     this.micAnalyser = null;
     this.stopAllPlayback();
 
