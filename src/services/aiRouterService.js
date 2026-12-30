@@ -17,8 +17,9 @@ const HF_CHAT_MODELS = [
   'mistralai/Mistral-7B-Instruct-v0.3'
 ];
 
-// TTS unificado: apenas Gemini (Charon/Aoede). Groq/HF nunca geram áudio.
+// TTS unificado: apenas Gemini 3.1 Flash (Charon/Aoede). Groq/HF nunca geram áudio.
 const GEMINI_TTS_MODELS = [
+  'gemini-3.1-flash-tts-preview',
   'gemini-2.5-flash-preview-tts',
   'gemini-2.5-pro-preview-tts'
 ];

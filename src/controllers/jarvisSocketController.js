@@ -5,10 +5,22 @@ import { getBrasiliaNow } from '../services/timeSyncService.js';
 import { pesquisarWeb, shouldSearchWeb } from '../services/webSearchService.js';
 import { detectIntent } from '../services/intentService.js';
 
-// Fonte única de verdade da voz: espelha `jarvis_voice_cfg` do cliente.
-// Só muda via evento explícito `set_voice` do HUD — nunca por fallback.
+// Fonte única de verdade da voz (lockedVoice): espelha `jarvis_voice_cfg` do
+// cliente. Só muda via `set_voice` explícito do clique no HUD — nunca por
+// fallback, reconexão ou troca de perfil de modelo.
 const VOICE_WHITELIST = new Set(['Charon', 'Aoede']);
-let currentVoice = 'Charon';
+let lockedVoice = 'Charon';
+
+/** Encerra uma sessão upstream sem deixar listeners/zumbis dispararem. */
+function killUpstream(ws) {
+  if (!ws) return;
+  try { ws.removeAllListeners(); } catch { /* noop */ }
+  try {
+    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+      ws.close(1000, 'replaced');
+    }
+  } catch { /* noop */ }
+}
 
 function computePcm16Rms(pcmBuffer) {
   const samples = Math.floor(pcmBuffer.length / 2);
@@ -39,7 +51,7 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMI
       automaticActivityDetection: {
         disabled: false,
         startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-        endOfSpeechSensitivity: 'END_SENSITIVITY_UNSPECIFIED',
+        endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
         prefixPaddingMs: 80,
         silenceDurationMs: 400
       },
@@ -82,6 +94,9 @@ export function attachJarvisWebSocket({
   hub
 }) {
   const wss = new WebSocketServer({ server, path: '/ws/jarvis' });
+  // Registro de sessões vivas: propaga troca de voz e evita sessões
+  // concorrentes com vozes diferentes (abas/abas antigas).
+  const sessions = new Set();
 
   const buildFullSystemPrompt = () => {
     const nowInfo = getBrasiliaNow();
@@ -99,7 +114,7 @@ export function attachJarvisWebSocket({
     let fallbackMode = false;
     let resumeTimer = null;
     let reconnectRetries = 0;
-    let sessionVoiceName = currentVoice;
+    let sessionVoiceName = lockedVoice;
 
     const pendingMessages = [];
     const conversationHistory = memory.getRecentTurnsForChat(8);
@@ -111,6 +126,19 @@ export function attachJarvisWebSocket({
     let silentChunkCount = 0;
     let fallbackBusy = false;
     let fallbackAbort = null; // AbortController do pipeline fallback (barge-in)
+
+    // Handle de sessão para o registry global (propagação de voz).
+    const session = {
+      get voice() { return sessionVoiceName; },
+      set voice(v) { sessionVoiceName = v; },
+      liveActive: () => !fallbackMode && activeWs && activeWs.readyState === WebSocket.OPEN,
+      reconnectLive: () => {
+        if (clientClosed || fallbackMode) return;
+        reconnectRetries = 0;
+        connectGemini(0);
+      }
+    };
+    sessions.add(session);
     // Diagnóstico de latência: timestamp do último chunk de áudio do usuário
     // e flag para logar uma vez por turno (fim da fala → 1º áudio/texto).
     let lastUserAudioTs = 0;
@@ -127,7 +155,7 @@ export function attachJarvisWebSocket({
     const speakViaGemini = (rawText, signal = null) => {
       (async () => {
         try {
-          for await (const b64 of aiRouter.synthesizeSpeechStream(rawText, currentVoice, signal)) {
+          for await (const b64 of aiRouter.synthesizeSpeechStream(rawText, lockedVoice, signal)) {
             if (clientClosed || signal?.aborted) return;
             sendToClient({ jarvisSpeakAudio: { data: b64 } });
           }
@@ -346,8 +374,8 @@ export function attachJarvisWebSocket({
       } else if (speechActive) {
         vadChunks.push(pcmBuffer);
         silentChunkCount++;
-        // ~450ms silence window (chunks de 32ms): fim de fala rápido no fallback
-        if (silentChunkCount >= 14) {
+        // ~384ms silence window (chunks de 32ms): fim de fala rápido no fallback
+        if (silentChunkCount >= 12) {
           const merged = Buffer.concat(vadChunks);
           vadChunks = [];
           speechActive = false;
@@ -364,9 +392,14 @@ export function attachJarvisWebSocket({
         return;
       }
 
+      // Mata qualquer sessão upstream anterior antes de abrir a nova —
+      // impede duas sessões Live falando com vozes diferentes ao mesmo tempo.
+      killUpstream(activeWs);
+      activeWs = null;
+      activeReady = false;
+
       const profile = GEMINI_LIVE_PROFILES[profileIndex];
       activeProfile = profile;
-      activeReady = false;
 
       const upstreamWs = new WebSocket(upstreamBaseUrl);
       activeWs = upstreamWs;
@@ -397,6 +430,7 @@ export function attachJarvisWebSocket({
         upstreamWs.send(
           JSON.stringify(buildGeminiSetupMessage(profile, buildFullSystemPrompt(), sessionVoiceName))
         );
+        console.log(`[VOICE LOCK] Conectado com: ${sessionVoiceName} (${profile.id})`);
       });
 
       upstreamWs.on('message', async (rawData) => {
@@ -418,7 +452,7 @@ export function attachJarvisWebSocket({
         if (msg.goAway) {
           console.log('[Núcleo] Renovação silenciosa de sessão Live solicitada...');
           if (activeWs === upstreamWs) {
-            try { upstreamWs.close(1000, 'goAway-renew'); } catch { /* noop */ }
+            killUpstream(upstreamWs);
             reconnectRetries = 0;
             connectGemini(profileIndex);
           }
@@ -456,7 +490,7 @@ export function attachJarvisWebSocket({
             if (hasAudio || hasText) {
               turnLatencyLogged = true;
               console.log(
-                `[Latência] fim da fala → 1º áudio/texto: ${Date.now() - lastUserAudioTs}ms (voz: ${currentVoice})`
+                `[LATENCY] fim_fala -> primeiro_audio: ${Date.now() - lastUserAudioTs}ms (voz: ${lockedVoice})`
               );
             }
           }
@@ -563,18 +597,19 @@ export function attachJarvisWebSocket({
         if (ctrl?.type === 'set_voice') {
           const v = ctrl.voiceName;
           if (VOICE_WHITELIST.has(v)) {
-            const changed = v !== currentVoice;
-            currentVoice = v;
-            sessionVoiceName = v;
-            console.log(`[Núcleo] Voz ativa: ${v}${changed ? ' (trocada pelo usuário)' : ''}`);
-            // Reconecta o Live só quando a voz realmente muda e há sessão ativa.
-            if (changed && !fallbackMode && activeWs && activeWs.readyState === WebSocket.OPEN) {
-              const old = activeWs;
-              activeWs = null;
-              activeReady = false;
-              try { old.close(1000, 'voice-switch'); } catch { /* noop */ }
-              reconnectRetries = 0;
-              connectGemini(0);
+            const changed = v !== lockedVoice;
+            lockedVoice = v;
+            if (changed) {
+              console.log(`[VOICE SWITCH] ${v} (clique do usuário no HUD)`);
+              // Propaga para TODAS as sessões vivas: atualiza a voz de cada
+              // uma e reconecta qualquer Live ativa — nunca fica sessão
+              // concorrente com voz diferente.
+              for (const s of sessions) {
+                s.voice = v;
+                if (s.liveActive()) s.reconnectLive();
+              }
+            } else {
+              sessionVoiceName = v;
             }
           }
           return;
@@ -610,6 +645,7 @@ export function attachJarvisWebSocket({
 
     clientWs.on('close', () => {
       clientClosed = true;
+      sessions.delete(session);
       clearInterval(telemetryInterval);
       if (resumeTimer) clearTimeout(resumeTimer);
       if (fallbackAbort) {
