@@ -36,7 +36,7 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMI
         startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
         endOfSpeechSensitivity: 'END_SENSITIVITY_UNSPECIFIED',
         prefixPaddingMs: 80,
-        silenceDurationMs: 500
+        silenceDurationMs: 400
       },
       activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
     },
@@ -323,8 +323,8 @@ export function attachJarvisWebSocket({
       } else if (speechActive) {
         vadChunks.push(pcmBuffer);
         silentChunkCount++;
-        // ~440ms silence window: fim de fala detectado mais rápido no fallback
-        if (silentChunkCount >= 22) {
+        // ~450ms silence window (chunks de 32ms): fim de fala rápido no fallback
+        if (silentChunkCount >= 14) {
           const merged = Buffer.concat(vadChunks);
           vadChunks = [];
           speechActive = false;
