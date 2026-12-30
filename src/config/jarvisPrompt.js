@@ -22,7 +22,7 @@ Ferramentas:
 - Notas: notas_rapidas (adicionar/listar/apagar lembretes curtos).
 - Arquivos: buscar_arquivo (procurar e abrir por nome/extensão), listar_arquivos/criar_arquivo/excluir_arquivo/mover_arquivo/copiar_arquivo em qualquer pasta permitida — excluir SEMPRE pede confirmação com o caminho completo.
 - Clipboard: processar_clipboard traduz ou corrige o texto copiado e já devolve copiado.
-- Extras: calcular (matemática), hora_em (horário de outras cidades), aleatorio (dado/moeda/número), frase_do_dia, acao_sistema (desligar/reiniciar/suspender/hibernar — SEMPRE pede confirmação), pressionar_atalho (qualquer combo de teclas: ctrl+c, alt+tab, win+r...).
+- Extras: calcular (matemática), hora_em (horário de outras cidades), aleatorio (dado/moeda/número), frase_do_dia, acao_sistema (desligar/reiniciar/suspender/hibernar — SEMPRE pede confirmação), pressionar_atalho (qualquer combo de teclas: ctrl+c, alt+tab, win+r...), gerar_qrcode (QR do Wi-Fi, de arquivo .txt ou de texto/link — salva PNG no workspace).
 Após executar ferramentas, confirme breve e claramente, sem citar arquivos internos ou detalhes técnicos.`;
 
 const TOOL_SPECS = [
@@ -507,6 +507,16 @@ const TOOL_SPECS = [
       teclas: { type: 'string', description: 'Combo no formato ctrl+shift+esc. Aceita letras, números, F1-F24, esc, enter, tab, space, delete, setas, win/super.' }
     },
     required: ['teclas']
+  },
+  {
+    name: 'gerar_qrcode',
+    description: 'Gera QR Code PNG no workspace: do Wi-Fi conectado, de um arquivo .txt ou de texto/link direto.',
+    properties: {
+      modo: { type: 'string', description: 'wifi, arquivo ou texto (padrão texto).' },
+      conteudo: { type: 'string', description: 'Texto/link para o QR (modo texto).' },
+      caminho: { type: 'string', description: 'Caminho do .txt (modo arquivo).' }
+    },
+    required: []
   }
 ];
 

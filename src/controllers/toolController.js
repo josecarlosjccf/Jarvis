@@ -232,6 +232,12 @@ export function createToolExecutor({
       case 'acao_sistema':
         return await systemController.acaoSistema(args);
 
+      case 'gerar_qrcode':
+      case 'qrcode':
+      case 'qr_code':
+      case 'generate_qr':
+        return await systemController.gerarQrCode(args);
+
       case 'pressionar_atalho':
       case 'tecla_atalho':
       case 'atalho_teclado':

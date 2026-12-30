@@ -110,6 +110,20 @@ export function detectIntent(rawText) {
     }
   }
 
+  /* ---------- QR Code ---------- */
+  if (/\b(qr\s*code|qrcode|qr code|codigo qr)\b/i.test(t)) {
+    if (/\b(wifi|wi-fi|rede|internet)\b/i.test(t)) return { tool: 'gerar_qrcode', args: { modo: 'wifi' } };
+    if (/\b(arquivo|ficheiro|txt|texto do arquivo)\b/i.test(t)) {
+      const p = rawText.match(/[A-Za-z]:\\[^"']+|\/[^"']+|~[/\\][^"']+/);
+      if (p) return { tool: 'gerar_qrcode', args: { modo: 'arquivo', caminho: p[0].trim() } };
+    }
+    const content = rawText
+      .replace(/.*?\b(?:qr\s*code|qrcode|codigo qr)\b/i, '')
+      .replace(/\b(gera|gere|gerar|cria|crie|criar|faz|faca|fazer|um|uma|o|a|de|do|da|para|pra|por favor|pfv?)\b/gi, ' ')
+      .replace(/\s+/g, ' ').trim();
+    return { tool: 'gerar_qrcode', args: { modo: 'texto', conteudo: content || rawText } };
+  }
+
   /* ---------- Confirmação de ações pendentes (prioridade alta) ---------- */
   const trimmedRaw = rawText.trim();
   if (/^(n[ãa]o|cancela|cancelar|deixa|esquece|negativo|cancela acao|cancela a[çc][ãa]o)[.! ]*$/i.test(trimmedRaw)) {

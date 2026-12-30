@@ -142,10 +142,6 @@ export function attachJarvisWebSocket({
       }
     };
     sessions.add(session);
-    // Diagnóstico de latência: timestamp do último chunk de áudio do usuário
-    // e flag para logar uma vez por turno (fim da fala → 1º áudio/texto).
-    let lastUserAudioTs = 0;
-    let turnLatencyLogged = false;
 
     const sendToClient = (payload) => {
       if (clientWs.readyState === WebSocket.OPEN) {
@@ -263,9 +259,7 @@ export function attachJarvisWebSocket({
 
       try {
         fallbackAbort = new AbortController();
-        const tStt = Date.now();
         const transcript = await aiRouter.transcribeAudioGroq(pcmBuffer, 16000, fallbackAbort.signal);
-        console.log(`[Latência][fallback] STT: ${Date.now() - tStt}ms`);
         if (!transcript || transcript.length < 2) return;
 
         sendToClient({ serverContent: { inputTranscription: { text: transcript } } });
@@ -327,7 +321,6 @@ export function attachJarvisWebSocket({
           }
         }
 
-        const tLlm = Date.now();
         const { text: reply } = await aiRouter.generateFallbackReply({
           history: turnHistory,
           systemPrompt: buildFullSystemPrompt(),
@@ -335,7 +328,6 @@ export function attachJarvisWebSocket({
           onAction: (action) => sendToClient({ jarvisAction: action }),
           abortSignal: fallbackAbort.signal
         });
-        console.log(`[Latência][fallback] LLM: ${Date.now() - tLlm}ms`);
 
         pushHistory('assistant', reply);
         sendToClient({ serverContent: { outputTranscription: { text: reply } } });
@@ -484,19 +476,6 @@ export function attachJarvisWebSocket({
           if (msg.serverContent.outputTranscription?.text) {
             currentOutputBuffer += msg.serverContent.outputTranscription.text;
           }
-          // Latência: fim da fala do usuário → primeiro áudio/texto do modelo.
-          if (!turnLatencyLogged && lastUserAudioTs > 0) {
-            const hasAudio = (msg.serverContent.modelTurn?.parts || []).some(
-              (p) => p.inlineData?.data
-            );
-            const hasText = !!msg.serverContent.outputTranscription?.text;
-            if (hasAudio || hasText) {
-              turnLatencyLogged = true;
-              console.log(
-                `[LATENCY] fim_fala -> primeiro_audio: ${Date.now() - lastUserAudioTs}ms (voz: ${lockedVoice})`
-              );
-            }
-          }
           if (msg.serverContent.turnComplete || msg.serverContent.interrupted) {
             pushHistory('user', currentInputBuffer);
             pushHistory('assistant', currentOutputBuffer);
@@ -620,11 +599,6 @@ export function attachJarvisWebSocket({
       } catch {
         // not a control message
       }
-      if (payload.includes('realtimeInput')) {
-        lastUserAudioTs = Date.now();
-        turnLatencyLogged = false;
-      }
-
       if (fallbackMode) {
         try {
           const parsed = JSON.parse(payload);

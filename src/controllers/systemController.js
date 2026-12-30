@@ -420,6 +420,26 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
       }
     },
 
+    /* ---------------- QR Code ---------------- */
+
+    async gerarQrCode(args = {}) {
+      try {
+        const modo = String(args.modo ?? args.mode ?? 'texto').toLowerCase();
+        const r = await systemModel.generateQrCode(
+          { modo, conteudo: args.conteudo ?? args.texto ?? args.content, caminho: args.caminho ?? args.arquivo ?? args.path },
+          { workspaceDir, serverDir }
+        );
+        const labels = { wifi: 'do Wi-Fi', arquivo: 'do arquivo', texto: 'do texto' };
+        return ok(
+          'gerar_qrcode',
+          `QR Code ${labels[modo] || ''} gerado e salvo em ${r.file}, senhor.`,
+          { file: r.file, modo: r.modo }
+        );
+      } catch (err) {
+        return fail('gerar_qrcode', err);
+      }
+    },
+
     async buscarArquivo(args = {}) {
       try {
         const nome = String(args.nome ?? args.name ?? args.query ?? '').trim();
