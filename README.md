@@ -27,6 +27,7 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 * 🔋 **Bateria**, 📋 **clipboard**, 🔒 **bloquear tela**, 📸 **print** na pasta Imagens, 🗑️ **pastas pessoais + lixeira** com confirmação obrigatória.
 * 🗂️ **Acesso global a arquivos** — listar/criar/excluir/**mover/copiar** em qualquer pasta permitida (blacklist de dirs de sistema, outros perfis de usuário, `AppData`, `.ssh`, `.env`, `JARVIS_Server`); exclusão sempre com confirmação verbal.
 * 📝 **Notas rápidas** (`JARVIS_Server/notes.json`), 🔎 **buscar arquivo** por nome/extensão e abrir, 🌐 **clipboard traduzir/corrigir** via IA.
+* 🔌 **`pressionar_atalho`** — qualquer combinação de teclas do SO (`ctrl+c`, `ctrl+shift+esc`, `alt+tab`, `win+r`, `f5`...): Win via `keybd_event`, Linux via `xdotool`.
 * ➕ **Microextras** — 🧮 **calculadora** (matemática segura, sem `eval`), 🌍 **hora em outras cidades** (fusos do mundo), 🎲 **aleatório** (dado/moeda/número), 💬 **frase do dia** e 🔌 **energia do PC** (desligar/reiniciar/suspender/hibernar — sempre com confirmação).
 * 🎙️ **Push-to-Talk** (toque no `ESPAÇO` alterna, segurar fala) e 🔇 **modo silencioso** (respostas só na legenda).
 
@@ -76,6 +77,8 @@ copy .env.example .env   :: edite com suas chaves
 npm start                :: ou Iniciar_JARVIS.bat
 ```
 Abra `http://localhost:3000`.
+
+> 📱 **Celular (voz incluída):** o microfone exige HTTPS. O servidor sobe também em **`https://IP-DO-PC:3443`** (cert autoassinado gerado na hora) — abra no celular, aceite o aviso do certificado 1x e fale normalmente. Imagens/arquivos também funcionam.
 
 ### 🐧 Linux
 ```bash

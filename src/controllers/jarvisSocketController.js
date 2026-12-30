@@ -93,7 +93,10 @@ export function attachJarvisWebSocket({
   executeSystemTool,
   hub
 }) {
-  const wss = new WebSocketServer({ server, path: '/ws/jarvis' });
+  const serversArr = Array.isArray(server) ? server : [server];
+  const wsss = serversArr.map(
+    (srv) => new WebSocketServer({ server: srv, path: '/ws/jarvis' })
+  );
   // Registro de sessões vivas: propaga troca de voz e evita sessões
   // concorrentes com vozes diferentes (abas/abas antigas).
   const sessions = new Set();
@@ -103,7 +106,7 @@ export function attachJarvisWebSocket({
     return `${JARVIS_SYSTEM_PROMPT}\n\n${nowInfo.promptLine}${memory.buildMemoryPromptBlock()}`;
   };
 
-  wss.on('connection', (clientWs) => {
+  const handleConnection = (clientWs) => {
     const upstreamBaseUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${ENV.GEMINI_API_KEY}`;
 
     let activeWs = null;
@@ -663,5 +666,9 @@ export function attachJarvisWebSocket({
         activeWs.close();
       }
     });
-  });
+  };
+
+  for (const wss of wsss) {
+    wss.on('connection', handleConnection);
+  }
 }

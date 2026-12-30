@@ -403,6 +403,23 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
       }
     },
 
+    /* ---------------- Atalhos de teclado globais ---------------- */
+
+    async pressionarAtalho(args = {}) {
+      try {
+        const combo = String(args.teclas ?? args.combo ?? args.keys ?? args.atalho ?? '').trim();
+        if (!combo) throw new Error('Informe a combinação de teclas (ex.: ctrl+c).');
+        const r = await systemModel.pressShortcut(combo);
+        return ok(
+          'pressionar_atalho',
+          `Atalho ${combo} enviado para a janela ativa, senhor.`,
+          { combo, via: r.via }
+        );
+      } catch (err) {
+        return fail('pressionar_atalho', err);
+      }
+    },
+
     async buscarArquivo(args = {}) {
       try {
         const nome = String(args.nome ?? args.name ?? args.query ?? '').trim();

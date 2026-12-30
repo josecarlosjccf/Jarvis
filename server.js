@@ -1,5 +1,8 @@
 import http from 'node:http';
+import https from 'node:https';
+import os from 'node:os';
 import express from 'express';
+import selfsigned from 'selfsigned';
 import { ENV } from './src/config/env.js';
 import { WorkspaceModel } from './src/models/workspaceModel.js';
 import { MemoryModel } from './src/models/memoryModel.js';
@@ -94,7 +97,62 @@ app.use(
 app.use('/api', createUploadRouter({ aiRouter, hub }));
 
 const server = http.createServer(app);
-attachJarvisWebSocket({ server, memory, hardware, aiRouter, executeSystemTool, hub });
+
+/* ---------- HTTPS autoassinado (microfone/fala no celular via IP) ----------
+ * getUserMedia exige contexto seguro: http://IP não libera o mic no celular.
+ * O HTTPS na porta extra resolve — o usuário aceita o aviso do cert 1x. */
+function lanIPv4s() {
+  const out = [];
+  for (const addrs of Object.values(os.networkInterfaces())) {
+    for (const a of addrs || []) {
+      if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+    }
+  }
+  return out;
+}
+
+async function createHttpsServer() {
+  try {
+    const altNames = [
+      { type: 2, value: 'localhost' },
+      { type: 7, value: '127.0.0.1' },
+      ...lanIPv4s().map((ip) => ({ type: 7, value: ip }))
+    ];
+    const pems = await new Promise((resolve, reject) => {
+      selfsigned.generate(
+        [{ name: 'commonName', value: 'J.A.R.V.I.S.' }],
+        {
+          days: 825,
+          keySize: 2048,
+          algorithm: 'sha256',
+          extensions: [{ name: 'subjectAltName', altNames }]
+        },
+        (err, p) => (err ? reject(err) : resolve(p))
+      );
+    });
+    const s = https.createServer({ key: pems.private, cert: pems.cert }, app);
+    s.listen(ENV.HTTPS_PORT, '0.0.0.0', () => {
+      console.log(`   HTTPS      : https://localhost:${ENV.HTTPS_PORT} (para celular/rede — aceite o aviso do certificado 1x)`);
+      for (const ip of lanIPv4s()) {
+        console.log(`   Celular    : https://${ip}:${ENV.HTTPS_PORT}`);
+      }
+    });
+    return s;
+  } catch (err) {
+    console.warn(`[Núcleo] HTTPS indisponível (${err.message}) — voz por IP não funcionará no celular.`);
+    return null;
+  }
+}
+
+const httpsServer = await createHttpsServer();
+attachJarvisWebSocket({
+  server: httpsServer ? [server, httpsServer] : server,
+  memory,
+  hardware,
+  aiRouter,
+  executeSystemTool,
+  hub
+});
 
 server.listen(ENV.PORT, '0.0.0.0', () => {
   const networkUrls = getLocalNetworkUrls();

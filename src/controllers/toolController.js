@@ -232,6 +232,13 @@ export function createToolExecutor({
       case 'acao_sistema':
         return await systemController.acaoSistema(args);
 
+      case 'pressionar_atalho':
+      case 'tecla_atalho':
+      case 'atalho_teclado':
+      case 'press_keys':
+      case 'send_keys':
+        return await systemController.pressionarAtalho(args);
+
       /* ---------- Notas rápidas ---------- */
       case 'notas_rapidas': {
         const acao = String(args.acao ?? args.action ?? 'adicionar').toLowerCase();

@@ -26,6 +26,7 @@ export function getLocalNetworkUrls() {
           iface: ifaceName,
           ip: addr.address,
           url: `http://${addr.address}:${ENV.PORT}`,
+          secureUrl: `https://${addr.address}:${ENV.HTTPS_PORT}`,
           priority: (isPrivateLan ? 2 : 1) - (isVirtual ? 2 : 0)
         });
       }
@@ -46,6 +47,7 @@ export function createApiRouter({ workspace, hardware, executeSystemTool, timerC
     const networkUrls = getLocalNetworkUrls();
     res.json({
       localUrl: `http://localhost:${ENV.PORT}`,
+      secureLocalUrl: `https://localhost:${ENV.HTTPS_PORT}`,
       networkUrls,
       primaryNetworkUrl: networkUrls[0]?.url || `http://localhost:${ENV.PORT}`,
       workspacePath: ENV.WORKSPACE_DIR,

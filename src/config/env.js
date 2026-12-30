@@ -8,6 +8,7 @@ const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
 export const ENV = {
   PORT: Number(process.env.PORT || 3000),
+  HTTPS_PORT: Number(process.env.JARVIS_HTTPS_PORT || 3443),
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GROQ_API_KEY: process.env.GROQ_API_KEY,
   HF_API_KEY: process.env.HF_API_KEY,

@@ -88,6 +88,28 @@ export function detectIntent(rawText) {
     return { tool: 'frase_do_dia', args: {} };
   }
 
+  /* ---------- Atalhos de teclado (ctrl+c, alt+tab, win+r...) ---------- */
+  // Só dispara com modificador presente (ctrl/alt/shift/win) — evita falsos
+  // positivos como "aperta o enter" virar "o+enter".
+  const SC_TRIGGER = /\b(atalho|tecla|pressiona|aperta|combina|simula)\b/.test(t);
+  if (SC_TRIGGER) {
+    const SC_TOKEN_RE = /\b(ctrl|control|alt|shift|win|windows|super|meta|cmd|command|esc|escape|enter|return|tab|space|espaco|backspace|delete|del|insert|ins|home|end|pageup|pagedown|up|down|left|right|printscreen|prtsc|pause|break|capslock|numlock|scrolllock|menu|apps|f\d{1,2}|[a-z0-9])\b/gi;
+    const SC_STOP = new Set(['e', 'o', 'a', 'de', 'do', 'da', 'no', 'na', 'em', 'um', 'uma', 'que', 'se', 'ou', 'para', 'com', 'por', 'sem', 'sob', 'sobre', 'tecla', 'atalho']);
+    const tokens = (t.match(SC_TOKEN_RE) || [])
+      .map((x) => x.toLowerCase())
+      .filter((x) => !SC_STOP.has(x));
+    const hasMod = tokens.some((x) => /^(ctrl|control|alt|shift|win|windows|super|meta|cmd|command)$/.test(x));
+    if (hasMod && tokens.length >= 2 && tokens.length <= 6) {
+      const combo = tokens
+        .join('+')
+        .replace(/control/g, 'ctrl').replace(/windows/g, 'win').replace(/command/g, 'win')
+        .replace(/escape/g, 'esc').replace(/return/g, 'enter').replace(/espaco/g, 'space')
+        .replace(/pageup/g, 'pageup').replace(/pagedown/g, 'pagedown')
+        .replace(/printscreen/g, 'printscreen');
+      return { tool: 'pressionar_atalho', args: { teclas: combo } };
+    }
+  }
+
   /* ---------- Confirmação de ações pendentes (prioridade alta) ---------- */
   const trimmedRaw = rawText.trim();
   if (/^(n[ãa]o|cancela|cancelar|deixa|esquece|negativo|cancela acao|cancela a[çc][ãa]o)[.! ]*$/i.test(trimmedRaw)) {

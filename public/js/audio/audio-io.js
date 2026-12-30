@@ -63,7 +63,8 @@ export class AudioIO {
   async startCapture() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error(
-        'Microfone indisponível neste endereço. No PC, acesse via http://localhost:3000'
+        'Microfone bloqueado: exige contexto seguro. No PC use http://localhost:3000; ' +
+        'no celular use https://IP-DO-PC:3443 e aceite o aviso do certificado.'
       );
     }
 
