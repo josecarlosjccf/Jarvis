@@ -460,15 +460,6 @@ const TOOL_SPECS = [
     required: ['origem', 'destino']
   },
   {
-    name: 'copiar_arquivo',
-    description: 'Copia arquivo/pasta de uma pasta para outra sem remover a origem.',
-    properties: {
-      origem: { type: 'string', description: 'Caminho completo do arquivo/pasta de origem.' },
-      destino: { type: 'string', description: 'Pasta ou caminho de destino.' }
-    },
-    required: ['origem', 'destino']
-  },
-  {
     name: 'calcular',
     description: 'Resolve expressões matemáticas (raiz quadrada, %, potências, funções).',
     properties: {
@@ -511,9 +502,15 @@ const TOOL_SPECS = [
   }
 ];
 
+// Dedupe defensivo: nome duplicado derruba o setup inteiro do Gemini Live
+// ("Duplicate function declaration") e força fallback para outro modelo/voz.
+const UNIQUE_TOOL_SPECS = TOOL_SPECS.filter(
+  (t, i, arr) => arr.findIndex((x) => x.name === t.name) === i
+);
+
 export const JARVIS_TOOLS_GEMINI = [
   {
-    functionDeclarations: TOOL_SPECS.map((t) => ({
+    functionDeclarations: UNIQUE_TOOL_SPECS.map((t) => ({
       name: t.name,
       description: t.description,
       parameters: {
@@ -530,7 +527,7 @@ export const JARVIS_TOOLS_GEMINI = [
   }
 ];
 
-export const JARVIS_TOOLS_OPENAI = TOOL_SPECS.map((t) => ({
+export const JARVIS_TOOLS_OPENAI = UNIQUE_TOOL_SPECS.map((t) => ({
   type: 'function',
   function: {
     name: t.name,
