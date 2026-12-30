@@ -58,7 +58,7 @@ export class HardwareModel {
 
   async probeGpu() {
     const now = Date.now();
-    if (this.isProbingGpu || now - this.lastGpuProbeTs < 2200) return;
+    if (this.isProbingGpu || now - this.lastGpuProbeTs < 6000) return;
     this.isProbingGpu = true;
     this.lastGpuProbeTs = now;
 

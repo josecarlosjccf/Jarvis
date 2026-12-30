@@ -13,13 +13,14 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 * **Gemini Live/API** principal + **fallback silencioso** para Groq/Hugging Face, com retomada automática sem `F5`.
 * **Voz instantânea:** seletor `Charon` (masc.) / `Aoede` (fem.) no HUD — troca via WebSocket (`set_voice`) e no TTS de fallback.
 * Captura em **16kHz nativo** com `echoCancellation`/`noiseSuppression`/`autoGainControl` e idioma travado em `pt-BR`.
+* **Baixa latência:** VAD do Gemini Live ajustado (`realtimeInputConfig`: sensibilidade alta, `silenceDurationMs: 550`) + noise gate adaptativo no cliente — resposta começa assim que você termina de falar.
 * Tool Calling nos provedores + detecção de intenção local (`intentService.js`) como rede de segurança.
 
 ### 🖥️ Controle do sistema (Win & Linux)
 * 🌐 **Sites** no **Brave** por padrão → fallback para o **navegador padrão do SO**; Chrome/Edge/Firefox sob demanda ("youtube no chrome").
 * 🚀 **Apps** via apelidos em `appsConfig.js` (VS Code, Bloco de Notas, Calculadora, Explorador, Terminal...).
 * 🪟 **Janelas e guias** — minimizar/maximizar/restaurar/fechar com aliases multiplataforma; Explorer do Win11 resolvido via COM `Shell.Application`.
-* 🔊 **Volume** (absoluto/relativo + mudo) e **brilho** — COM/C# `IAudioEndpointVolume` + fallback `SendKeys` no Windows; `wpctl`/`pactl`/`amixer`/`brightnessctl`/`light`/`xrandr` no Linux.
+* 🔊 **Volume** (absoluto/relativo + mudo) — COM/C# `IAudioEndpointVolume` + fallback `SendKeys` no Windows; `wpctl`/`pactl`/`amixer` no Linux.
 * 📶 **`status_rede`** — online (ping `1.1.1.1`), Wi-Fi/cabo, SSID e IP.
 * 🧪 **`teste_ping`** — latência média e perda para qualquer host/IP.
 * 💻 **`status_hardware`** — CPU%, RAM GB/%, GPU/temp e uptime em uma frase.
@@ -33,7 +34,7 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 ### 🎨 Interface (Liquid Glass Ultra-Dark Neon)
 * Fundo `#020206`–`#05030b` com **aurora/orbes pulsantes** e deriva de cor lenta (**64s**: ciano → violeta → magenta → azul → esmeralda) via `@property`.
 * Vidro com `blur(28px) saturate(160%)`, bordas 1px especulares e reflexos internos.
-* **Núcleo 3D novo:** anéis giroscópicos + malha toroidal de partículas reativa ao áudio — `pronto` pulso lento, `ouvindo` ondas do mic, `pensando` giro acelerado, `consultando` radar, `falando` vibrato.
+* **Núcleo 3D wireframe:** icosaedro + octaedro contra-rotativos + emblema hexagonal/pentagonal + anel de ticks e partículas orbitais reativas ao áudio — `pronto` pulso lento, `ouvindo` ondas do mic, `pensando`/`consultando` giro acelerado + radar, `falando` vibrato.
 * Legendas fixas em 2 linhas (última fala de cada um), sem esticar a página.
 
 ---

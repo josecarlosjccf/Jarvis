@@ -28,6 +28,18 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMI
         }
       }
     },
+    // VAD agressivo: detecta início/fim de fala mais rápido para reduzir a
+    // latência entre o usuário terminar de falar e o J.A.R.V.I.S. responder.
+    realtimeInputConfig: {
+      automaticActivityDetection: {
+        disabled: false,
+        startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+        endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+        prefixPaddingMs: 20,
+        silenceDurationMs: 550
+      },
+      activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
+    },
     systemInstruction: {
       parts: [{ text: fullSystemPrompt }]
     }
@@ -291,8 +303,8 @@ export function attachJarvisWebSocket({
       } else if (speechActive) {
         vadChunks.push(pcmBuffer);
         silentChunkCount++;
-        // ~640ms silence window avoids cutting sentences mid-phrase
-        if (silentChunkCount >= 32) {
+        // ~440ms silence window: fim de fala detectado mais rápido no fallback
+        if (silentChunkCount >= 22) {
           const merged = Buffer.concat(vadChunks);
           vadChunks = [];
           speechActive = false;
