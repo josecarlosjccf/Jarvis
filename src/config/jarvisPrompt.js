@@ -22,6 +22,7 @@ Ferramentas:
 - Notas: notas_rapidas (adicionar/listar/apagar lembretes curtos).
 - Arquivos: buscar_arquivo (procurar e abrir por nome/extensão), listar_arquivos/criar_arquivo/excluir_arquivo/mover_arquivo/copiar_arquivo em qualquer pasta permitida — excluir SEMPRE pede confirmação com o caminho completo.
 - Clipboard: processar_clipboard traduz ou corrige o texto copiado e já devolve copiado.
+- Extras: calcular (matemática), hora_em (horário de outras cidades), aleatorio (dado/moeda/número), frase_do_dia, acao_sistema (desligar/reiniciar/suspender/hibernar — SEMPRE pede confirmação).
 Após executar ferramentas, confirme breve e claramente, sem citar arquivos internos ou detalhes técnicos.`;
 
 const TOOL_SPECS = [
@@ -457,6 +458,56 @@ const TOOL_SPECS = [
       destino: { type: 'string', description: 'Pasta ou caminho de destino.' }
     },
     required: ['origem', 'destino']
+  },
+  {
+    name: 'copiar_arquivo',
+    description: 'Copia arquivo/pasta de uma pasta para outra sem remover a origem.',
+    properties: {
+      origem: { type: 'string', description: 'Caminho completo do arquivo/pasta de origem.' },
+      destino: { type: 'string', description: 'Pasta ou caminho de destino.' }
+    },
+    required: ['origem', 'destino']
+  },
+  {
+    name: 'calcular',
+    description: 'Resolve expressões matemáticas (raiz quadrada, %, potências, funções).',
+    properties: {
+      expressao: { type: 'string', description: 'Conta a resolver. Ex: "15% de 240", "sqrt(144)+10".' }
+    },
+    required: ['expressao']
+  },
+  {
+    name: 'hora_em',
+    description: 'Diz as horas em outro fuso/cidade do mundo.',
+    properties: {
+      fuso: { type: 'string', description: 'Cidade ou fuso. Ex: "Tóquio", "Nova York", "Lisboa", "Europe/Paris".' }
+    },
+    required: ['fuso']
+  },
+  {
+    name: 'aleatorio',
+    description: 'Sorteia dado, moeda ou número aleatório.',
+    properties: {
+      tipo: { type: 'string', description: 'dado (padrão), moeda ou numero.' },
+      faces: { type: 'number', description: 'Lados do dado (padrão 6).' },
+      min: { type: 'number', description: 'Mínimo para tipo numero.' },
+      max: { type: 'number', description: 'Máximo para tipo numero.' }
+    },
+    required: []
+  },
+  {
+    name: 'frase_do_dia',
+    description: 'Devolve uma frase motivacional aleatória.',
+    properties: {},
+    required: []
+  },
+  {
+    name: 'acao_sistema',
+    description: 'Desliga, reinicia, suspende ou hiberna o computador (sempre pede confirmação).',
+    properties: {
+      acao: { type: 'string', description: 'desligar, reiniciar, suspender ou hibernar.' }
+    },
+    required: ['acao']
   }
 ];
 

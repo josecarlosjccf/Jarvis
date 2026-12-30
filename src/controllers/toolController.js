@@ -1,5 +1,6 @@
 import { getBrasiliaNow } from '../services/timeSyncService.js';
 import { pesquisarWeb, lerPaginaWeb } from '../services/webSearchService.js';
+import { calcularExpressao } from '../services/calcService.js';
 
 function filterSessionHistoryByTopic(sessionHistory, topic) {
   if (!Array.isArray(sessionHistory) || !topic) return;
@@ -145,6 +146,91 @@ export function createToolExecutor({
         return await systemController.controlarJanela(args);
       case 'nova_guia_navegador':
         return await systemController.novaGuiaNavegador(args);
+
+      /* ---------- Microfuncionalidades ---------- */
+      case 'calcular':
+        return calcularExpressao(args.expressao ?? args.expr ?? args.conta ?? args.query);
+
+      case 'hora_em': {
+        const FUSOS = {
+          'toquio': 'Asia/Tokyo', 'tóquio': 'Asia/Tokyo', 'japao': 'Asia/Tokyo', 'japão': 'Asia/Tokyo',
+          'londres': 'Europe/London', 'inglaterra': 'Europe/London', 'reino unido': 'Europe/London',
+          'nova york': 'America/New_York', 'nueva york': 'America/New_York', 'eua': 'America/New_York',
+          'estados unidos': 'America/New_York', 'miami': 'America/New_York', 'los angeles': 'America/Los_Angeles',
+          'lisboa': 'Europe/Lisbon', 'portugal': 'Europe/Lisbon',
+          'berlim': 'Europe/Berlin', 'alemania': 'Europe/Berlin', 'franca': 'Europe/Paris', 'paris': 'Europe/Paris',
+          'madri': 'Europe/Madrid', 'espanha': 'Europe/Madrid', 'roma': 'Europe/Rome', 'italia': 'Europe/Rome',
+          'moscou': 'Europe/Moscow', 'russia': 'Europe/Moscow',
+          'dubai': 'Asia/Dubai', 'emirados': 'Asia/Dubai', 'sydney': 'Australia/Sydney', 'australia': 'Australia/Sydney',
+          'argentina': 'America/Argentina/Buenos_Aires', 'buenos aires': 'America/Argentina/Buenos_Aires',
+          'chile': 'America/Santiago', 'santiago': 'America/Santiago', 'colombia': 'America/Bogota', 'bogota': 'America/Bogota',
+          'mexico': 'America/Mexico_City', 'cidade do mexico': 'America/Mexico_City',
+          'india': 'Asia/Kolkata', 'pequim': 'Asia/Shanghai', 'china': 'Asia/Shanghai',
+          'coreia': 'Asia/Seoul', 'seul': 'Asia/Seoul', 'africa do sul': 'Africa/Johannesburg', 'joanesburgo': 'Africa/Johannesburg'
+        };
+        const raw = String(args.fuso ?? args.timezone ?? args.cidade ?? args.cidade ?? '').trim();
+        const tz = FUSOS[raw.toLowerCase()] || (/^[A-Za-z_]+\/[A-Za-z_]+$/.test(raw) ? raw : null);
+        if (!tz) {
+          return { success: false, action: 'hora_em', error: `Fuso "${raw}" não reconhecido.` };
+        }
+        const now = new Date();
+        const fmt = new Intl.DateTimeFormat('pt-BR', {
+          timeZone: tz, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+        });
+        const parts = Object.fromEntries(fmt.formatToParts(now).map((p) => [p.type, p.value]));
+        const hora = `${parts.hour}:${parts.minute}:${parts.second}`;
+        return {
+          success: true,
+          action: 'hora_em',
+          timezone: tz,
+          local: `${parts.weekday}, ${parts.day}/${parts.month}/${parts.year} — ${hora}`,
+          message: `Agora são ${hora} em ${raw}.`
+        };
+      }
+
+      case 'aleatorio': {
+        const tipo = String(args.tipo ?? args.type ?? 'dado').toLowerCase();
+        if (tipo === 'moeda' || tipo === 'coin' || tipo === 'cara ou coroa') {
+          const r = Math.random() < 0.5 ? 'cara' : 'coroa';
+          return { success: true, action: 'aleatorio', result: r, message: `Deu ${r}.` };
+        }
+        if (tipo === 'numero' || tipo === 'número' || tipo === 'number') {
+          const min = Number.isFinite(Number(args.min)) ? Number(args.min) : 1;
+          const max = Number.isFinite(Number(args.max)) ? Number(args.max) : 100;
+          if (max <= min) return { success: false, action: 'aleatorio', error: 'Máximo deve ser maior que mínimo.' };
+          const r = Math.floor(Math.random() * (max - min + 1)) + min;
+          return { success: true, action: 'aleatorio', result: r, message: `Sorteei o número ${r}.` };
+        }
+        const faces = Number.isFinite(Number(args.faces)) ? Math.min(20, Math.max(2, Math.round(Number(args.faces)))) : 6;
+        const r = Math.floor(Math.random() * faces) + 1;
+        return { success: true, action: 'aleatorio', result: r, faces, message: `O dado de ${faces} lados deu ${r}.` };
+      }
+
+      case 'frase_do_dia': {
+        const FRASES = [
+          'O sucesso é a soma de pequenos esforços repetidos dia após dia.',
+          'A disciplina é a ponte entre metas e conquistas.',
+          'Não conte os dias, faça os dias contarem.',
+          'A melhor hora para começar foi ontem. A segunda melhor é agora.',
+          'Grandes coisas nunca vêm de zonas de conforto.',
+          'O futuro pertence àqueles que acreditam na beleza dos seus sonhos.',
+          'Cada novo dia é uma nova oportunidade de recomeçar.',
+          'A persistência vence o talento quando o talento não persiste.',
+          'Invista em si mesmo. É o melhor investimento que você pode fazer.',
+          'O obstáculo é o caminho: o que parece barreira é, na verdade, passagem.',
+          'Faça hoje o que os outros não querem, viva amanhã o que os outros não podem.',
+          'A sorte favorece a mente preparada.',
+          'Não se limite. Muitos sonham, poucos agem.',
+          'A única forma de fazer um ótimo trabalho é amar o que você faz.',
+          'O tempo é o ativo mais valioso. Gaste-o bem.'
+        ];
+        const frase = FRASES[Math.floor(Math.random() * FRASES.length)];
+        return { success: true, action: 'frase_do_dia', frase, message: frase };
+      }
+
+      case 'acao_sistema':
+        return await systemController.acaoSistema(args);
 
       /* ---------- Notas rápidas ---------- */
       case 'notas_rapidas': {

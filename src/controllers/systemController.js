@@ -250,6 +250,19 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
           const r = await systemModel.deleteGlobalPath(action.path, { serverDir });
           return ok('excluir_arquivo', `Excluído com sucesso: ${action.path}.`, r);
         }
+        if (action.type === 'power') {
+          // Ações de energia exigem confirmação explícita ("sim"/"confirmo").
+          if (args.confirmar !== true) {
+            pendingConfirmation = action;
+            return ok(
+              'confirmar_acao_pendente',
+              `Confirma ${action.label}? Responda "sim" para confirmar ou "não" para cancelar.`,
+              { requiresConfirmation: true, powerAction: action.powerAction }
+            );
+          }
+          const r = await systemModel.systemPower(action.powerAction);
+          return ok('acao_sistema', `${action.label} executada.`, r);
+        }
         if (action.type === 'delete_personal') {
           const r = await systemModel.deletePersonalItem({
             folderAlias: action.pasta,
@@ -354,6 +367,39 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
         );
       } catch (err) {
         return fail(/copi/.test(String(args.modo ?? args.acao ?? '')) ? 'copiar_arquivo' : 'mover_arquivo', err);
+      }
+    },
+
+    /* ---------------- Ações de energia (com confirmação) ---------------- */
+
+    async acaoSistema(args = {}) {
+      try {
+        const br = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+        const raw = br(String(args.acao ?? args.action ?? args.comando ?? ''));
+        const labels = {
+          desligar: 'desligar o computador',
+          desliga: 'desligar o computador',
+          shutdown: 'desligar o computador',
+          reiniciar: 'reiniciar o computador',
+          reinicia: 'reiniciar o computador',
+          restart: 'reiniciar o computador',
+          suspender: 'suspender o computador',
+          suspende: 'suspender o computador',
+          sleep: 'suspender o computador',
+          hibernar: 'hibernar o computador',
+          hibernate: 'hibernar o computador'
+        };
+        const powerAction = labels[raw];
+        if (!powerAction) throw new Error(`Ação de sistema não reconhecida: "${args.acao}".`);
+        const key = Object.keys(labels).find((k) => labels[k] === powerAction);
+        pendingConfirmation = { type: 'power', powerAction: key, label: powerAction, createdAt: Date.now() };
+        return ok(
+          'acao_sistema',
+          `Confirma ${powerAction}? Responda "sim" ou "confirmo".`,
+          { requiresConfirmation: true, powerAction: key }
+        );
+      } catch (err) {
+        return fail('acao_sistema', err);
       }
     },
 

@@ -45,6 +45,49 @@ export function detectIntent(rawText) {
   const t = norm(rawText);
   if (!t || t.length < 3) return null;
 
+  /* ---------- Energia do PC (desligar/reiniciar/suspender/hibernar) ---------- */
+  if (/\b(desliga|desligar|desligue|shutdown|reinicia|reiniciar|reinicie|restart|suspende|suspender|suspenda|hiberna|hibernar|hiberne|sleep|dormir)\b/.test(t) &&
+      /\b(pc|computador|maquina|máquina|sistema|notebook|laptop)\b|^desliga|^reinicia|^suspende|^hiberna/.test(t)) {
+    if (/\b(reinicia|reiniciar|reinicie|restart)\b/.test(t)) return { tool: 'acao_sistema', args: { acao: 'reiniciar' } };
+    if (/\b(suspende|suspender|suspenda|sleep|dormir)\b/.test(t)) return { tool: 'acao_sistema', args: { acao: 'suspender' } };
+    if (/\b(hiberna|hibernar|hiberne)\b/.test(t)) return { tool: 'acao_sistema', args: { acao: 'hibernar' } };
+    return { tool: 'acao_sistema', args: { acao: 'desligar' } };
+  }
+
+  /* ---------- Calculadora ---------- */
+  if (/\b(quanto (e|eh|é|da|dá|sera|será)|calcula|calcule|resolve|some|subtraia|multiplique|divida|dividir|raiz|porcentagem|%)\b/.test(t) &&
+      /[\d]/.test(t) && /[+\-*/%^]|\b(vezes|de|e)\b/.test(t)) {
+    return { tool: 'calcular', args: { expressao: rawText.trim() } };
+  }
+
+  /* ---------- Hora em outro fuso ---------- */
+  if (/\b(que horas|hora|horario|horário|sao horas|são horas)\b/.test(t) &&
+      /\b(em|no|na)\s+[a-zà-ú]/.test(t) &&
+      !/\b(aqui|agora|brasil|brasilia|brasilia)\b/.test(t)) {
+    const place = t.match(/\b(?:em|no|na)\s+(.+)$/)?.[1]
+      ?.replace(/\b(agora|hoje|por favor|sao|são|horas?|horario|horário|que|o|a|do|da)\b/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    if (place && place.length >= 2) return { tool: 'hora_em', args: { fuso: place } };
+  }
+
+  /* ---------- Jogos aleatórios ---------- */
+  if (/\b(joga|jogue|rola|role|gira|gire|sorteia|sorteie|sortear)\b/.test(t) &&
+      /\b(dado|dados|moeda|moedas|cara ou coroa|numero|número|aleatorio|aleatório)\b/.test(t)) {
+    if (/\b(moeda|cara|coroa)\b/.test(t)) return { tool: 'aleatorio', args: { tipo: 'moeda' } };
+    if (/\b(numero|número)\b/.test(t)) {
+      const nums = rawText.match(/\d+/g);
+      return { tool: 'aleatorio', args: nums && nums.length >= 2 ? { tipo: 'numero', min: +nums[0], max: +nums[1] } : { tipo: 'numero' } };
+    }
+    const facesM = t.match(/(\d+)\s*(?:lados|faces|dado)/);
+    return { tool: 'aleatorio', args: facesM ? { tipo: 'dado', faces: +facesM[1] } : { tipo: 'dado' } };
+  }
+
+  /* ---------- Frase do dia ---------- */
+  if (/\b(frase|citacao|citação|motivacao|motivação|inspiracao|inspiração|pensamento)\b/.test(t) &&
+      /\b(do dia|de hoje|motivacional|inspiradora|aleatoria|aleatória)\b/.test(t)) {
+    return { tool: 'frase_do_dia', args: {} };
+  }
+
   /* ---------- Confirmação de ações pendentes (prioridade alta) ---------- */
   const trimmedRaw = rawText.trim();
   if (/^(n[ãa]o|cancela|cancelar|deixa|esquece|negativo|cancela acao|cancela a[çc][ãa]o)[.! ]*$/i.test(trimmedRaw)) {

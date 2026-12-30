@@ -1252,6 +1252,31 @@ public class AudioVol {
     return { query, extensao: ext || null, results, scanned };
   }
 
+  /* ------------------------- Energia do PC ------------------------- */
+
+  /** desligar | reiniciar | suspender | hibernar (multiplataforma). */
+  async systemPower(action = 'desligar') {
+    const act = String(action).toLowerCase().trim();
+    const map = {
+      desligar: IS_WIN ? ['shutdown', ['/s', '/t', '10', '/c', 'Desligamento solicitado pelo J.A.R.V.I.S.']] : ['systemctl', ['poweroff']],
+      desliga: IS_WIN ? ['shutdown', ['/s', '/t', '10', '/c', 'Desligamento solicitado pelo J.A.R.V.I.S.']] : ['systemctl', ['poweroff']],
+      reiniciar: IS_WIN ? ['shutdown', ['/r', '/t', '10', '/c', 'Reinício solicitado pelo J.A.R.V.I.S.']] : ['systemctl', ['reboot']],
+      reinicia: IS_WIN ? ['shutdown', ['/r', '/t', '10', '/c', 'Reinício solicitado pelo J.A.R.V.I.S.']] : ['systemctl', ['reboot']],
+      suspender: IS_WIN ? ['rundll32', ['powrprof.dll,SetSuspendState', '0,1,0']] : ['systemctl', ['suspend']],
+      suspende: IS_WIN ? ['rundll32', ['powrprof.dll,SetSuspendState', '0,1,0']] : ['systemctl', ['suspend']],
+      hibernar: IS_WIN ? ['shutdown', ['/h']] : ['systemctl', ['hibernate']]
+    };
+    const entry = map[act] || map.desligar;
+    const [cmd, args] = entry;
+    try {
+      const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+      child.unref();
+      return { ok: true, action: act, via: cmd };
+    } catch (err) {
+      throw new Error(`Falha ao executar ação de energia "${act}": ${err.message}`);
+    }
+  }
+
   get platformInfo() {
     return { platform: this.platform, isWindows: IS_WIN, isLinux: IS_LINUX };
   }
