@@ -73,8 +73,8 @@ export class JarvisSocketClient {
           return;
         }
 
-        if (msg.jarvisFallbackSpeak?.text) {
-          this.handlers.onFallbackSpeak?.(msg.jarvisFallbackSpeak.text);
+        if (msg.jarvisSpeakAudio?.data) {
+          this.handlers.onSpeakAudio?.(msg.jarvisSpeakAudio.data);
           return;
         }
 

@@ -17,6 +17,50 @@ const HF_CHAT_MODELS = [
   'mistralai/Mistral-7B-Instruct-v0.3'
 ];
 
+// TTS unificado: apenas Gemini (Charon/Aoede). Groq/HF nunca geram áudio.
+const GEMINI_TTS_MODELS = [
+  'gemini-2.5-flash-preview-tts',
+  'gemini-2.5-pro-preview-tts'
+];
+const TTS_VOICE_WHITELIST = new Set(['Charon', 'Aoede']);
+
+/** Limpa markdown, URLs e emojis para fala natural. */
+export function normalizeSpeechText(raw) {
+  return String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' link ')
+    .replace(/[*_~#>]+/g, ' ')
+    .replace(/^\s*[-•]\s+/gm, ' ')
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Quebra texto normalizado em frases curtas para first-byte de áudio rápido. */
+export function splitSpeechChunks(text, maxLen = 200) {
+  const sentences = String(text || '').match(/[^.!?…]+[.!?…]+["'”’)]?\s*|[^.!?…]+$/g) || [];
+  const chunks = [];
+  let buf = '';
+  for (const s of sentences) {
+    const piece = s.trim();
+    if (!piece) continue;
+    if (buf && (buf.length + piece.length) > maxLen) {
+      chunks.push(buf);
+      buf = piece;
+    } else {
+      buf = buf ? `${buf} ${piece}` : piece;
+    }
+    while (buf.length > maxLen) {
+      chunks.push(buf.slice(0, maxLen));
+      buf = buf.slice(maxLen).trim();
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks.filter(Boolean);
+}
+
 export function encodePcm16ToWav(pcmBuffer, sampleRate = 16000) {
   const dataSize = pcmBuffer.length;
   const wavBuffer = Buffer.alloc(44 + dataSize);
@@ -117,7 +161,7 @@ export class AiRouterService {
     const body = {
       model,
       messages: [{ role: 'system', content: systemPrompt || JARVIS_SYSTEM_PROMPT }, ...messages],
-      temperature: 0.4,
+      temperature: 0.3,
       max_tokens: 450
     };
     if (tools && tools.length > 0) {
@@ -269,5 +313,77 @@ export class AiRouterService {
     }
 
     throw new Error('Todos os provedores de fallback estão temporariamente indisponíveis.');
+  }
+
+  /**
+   * Síntese unificada via Gemini TTS (generateContent REST).
+   * Yields áudio PCM 24kHz base64 por frase — first-byte rápido.
+   * Apenas vozes Charon/Aoede são aceitas.
+   */
+  async *synthesizeSpeechStream(rawText, voiceName = 'Charon', abortSignal = null) {
+    if (!this.geminiApiKey) return;
+    const voice = TTS_VOICE_WHITELIST.has(voiceName) ? voiceName : 'Charon';
+    const chunks = splitSpeechChunks(normalizeSpeechText(rawText));
+    if (chunks.length === 0) return;
+
+    if (!this.ttsModel || this.isModelInCooldown(`gemini-tts:${this.ttsModel}`)) {
+      this.ttsModel = GEMINI_TTS_MODELS.find((m) => !this.isModelInCooldown(`gemini-tts:${m}`)) || null;
+    }
+    if (!this.ttsModel) return;
+
+    for (const text of chunks) {
+      if (abortSignal?.aborted) return;
+      let data;
+      try {
+        data = await this.#ttsGenerate(this.ttsModel, text, voice, abortSignal);
+      } catch (err) {
+        if (err?.name === 'AbortError' || abortSignal?.aborted) return;
+        console.warn(`[TTS] ${this.ttsModel} falhou: ${err.message}`);
+        this.setModelCooldown(`gemini-tts:${this.ttsModel}`, 60000);
+        this.ttsModel = GEMINI_TTS_MODELS.find((m) => !this.isModelInCooldown(`gemini-tts:${m}`)) || null;
+        if (!this.ttsModel) return;
+        try {
+          data = await this.#ttsGenerate(this.ttsModel, text, voice, abortSignal);
+        } catch (err2) {
+          if (err2?.name === 'AbortError' || abortSignal?.aborted) return;
+          console.warn(`[TTS] ${this.ttsModel} falhou: ${err2.message}`);
+          this.setModelCooldown(`gemini-tts:${this.ttsModel}`, 60000);
+          this.ttsModel = null;
+          return;
+        }
+      }
+      for (const part of data.candidates?.[0]?.content?.parts || []) {
+        const b64 = part.inlineData?.data;
+        if (b64) yield b64;
+      }
+    }
+  }
+
+  async #ttsGenerate(model, text, voice, abortSignal) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.geminiApiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Connection: 'keep-alive' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }
+            }
+          }
+        }),
+        dispatcher: httpAgent,
+        signal: abortSignal
+          ? AbortSignal.any([abortSignal, AbortSignal.timeout(9000)])
+          : AbortSignal.timeout(9000)
+      }
+    );
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(`HTTP ${res.status}: ${txt.slice(0, 120)}`);
+    }
+    return res.json();
   }
 }

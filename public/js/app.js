@@ -104,13 +104,13 @@ const socketClient = new JarvisSocketClient({
     reactorUI.setState('thinking', 'CONECTANDO');
   },
   onSetupComplete: () => {
+    // Voz travada: envia a escolha salva em toda (re)conexão — o servidor
+    // só reconecta o Gemini se a voz realmente mudou.
     try {
       const saved = JSON.parse(localStorage.getItem('jarvis_voice_cfg') || '{}');
-      if ((saved.voiceName === 'Charon' || saved.voiceName === 'Aoede') && !window.__jarvisVoiceSynced) {
-        window.__jarvisVoiceSynced = true;
+      if (saved.voiceName === 'Charon' || saved.voiceName === 'Aoede') {
         socketClient.sendJson({ type: 'set_voice', voiceName: saved.voiceName });
       }
-      audioIO.setVoiceGender(saved.voiceName === 'Aoede' ? 'female' : 'male');
     } catch { /* noop */ }
     reactorUI.setState('listening');
   },
@@ -131,11 +131,8 @@ const socketClient = new JarvisSocketClient({
   onDisconnectedReason: (code, reason) => {
     micHint.textContent = `Conexão encerrada (${code}): ${reason}`;
   },
-  onFallbackSpeak: (text) => {
-    if (!silentMode) audioIO.speakWithUnifiedTts(text);
-  },
-  onSpeak: (text) => {
-    if (!silentMode) audioIO.speakWithUnifiedTts(text);
+  onSpeakAudio: (b64) => {
+    if (!silentMode) audioIO.playPcm24kChunk(b64);
   },
   onWeather: (data) => {
     weatherWidget.show(data);
@@ -323,7 +320,6 @@ function initVoiceConfigPanel() {
 
   const applyAndSave = (sendWs = false) => {
     voiceSelect.value = cfg.voiceName;
-    audioIO.setVoiceGender(cfg.voiceName === 'Aoede' ? 'female' : 'male');
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
     if (sendWs && socketClient.isOpen()) {
       socketClient.sendJson({ type: 'set_voice', voiceName: cfg.voiceName });

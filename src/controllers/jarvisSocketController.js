@@ -5,6 +5,11 @@ import { getBrasiliaNow } from '../services/timeSyncService.js';
 import { pesquisarWeb, shouldSearchWeb } from '../services/webSearchService.js';
 import { detectIntent } from '../services/intentService.js';
 
+// Fonte única de verdade da voz: espelha `jarvis_voice_cfg` do cliente.
+// Só muda via evento explícito `set_voice` do HUD — nunca por fallback.
+const VOICE_WHITELIST = new Set(['Charon', 'Aoede']);
+let currentVoice = 'Charon';
+
 function computePcm16Rms(pcmBuffer) {
   const samples = Math.floor(pcmBuffer.length / 2);
   if (samples === 0) return 0;
@@ -21,7 +26,7 @@ function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMI
     model: profile.id,
     generationConfig: {
       responseModalities: ['AUDIO'],
-      temperature: 0.4,
+      temperature: 0.3,
       speechConfig: {
         voiceConfig: {
           prebuiltVoiceConfig: { voiceName }
@@ -94,7 +99,7 @@ export function attachJarvisWebSocket({
     let fallbackMode = false;
     let resumeTimer = null;
     let reconnectRetries = 0;
-    let sessionVoiceName = ENV.GEMINI_VOICE || 'Charon';
+    let sessionVoiceName = currentVoice;
 
     const pendingMessages = [];
     const conversationHistory = memory.getRecentTurnsForChat(8);
@@ -115,6 +120,23 @@ export function attachJarvisWebSocket({
       if (clientWs.readyState === WebSocket.OPEN) {
         clientWs.send(JSON.stringify(payload));
       }
+    };
+
+    // TTS unificado: qualquer texto (fallback LLM, tools, alertas) vira áudio
+    // PCM 24kHz na voz travada (Charon/Aoede) via Gemini — nunca speechSynthesis.
+    const speakViaGemini = (rawText, signal = null) => {
+      (async () => {
+        try {
+          for await (const b64 of aiRouter.synthesizeSpeechStream(rawText, currentVoice, signal)) {
+            if (clientClosed || signal?.aborted) return;
+            sendToClient({ jarvisSpeakAudio: { data: b64 } });
+          }
+        } catch (err) {
+          if (err?.name !== 'AbortError') {
+            console.warn(`[TTS] Falha na síntese unificada: ${err.message}`);
+          }
+        }
+      })();
     };
 
     const pushHistory = (role, text) => {
@@ -174,7 +196,8 @@ export function attachJarvisWebSocket({
         );
         return true;
       }
-      sendToClient({ jarvisSpeak: { text } });
+      // Live indisponível: sintetiza o aviso via Gemini TTS na voz travada.
+      speakViaGemini(text);
       return true;
     });
 
@@ -242,7 +265,7 @@ export function attachJarvisWebSocket({
             }
           });
           sendToClient({ serverContent: { outputTranscription: { text: replyText } } });
-          sendToClient({ jarvisFallbackSpeak: { text: replyText } });
+          speakViaGemini(replyText, fallbackAbort?.signal);
           sendToClient({ serverContent: { turnComplete: true } });
           return;
         }
@@ -285,7 +308,7 @@ export function attachJarvisWebSocket({
 
         pushHistory('assistant', reply);
         sendToClient({ serverContent: { outputTranscription: { text: reply } } });
-        sendToClient({ jarvisFallbackSpeak: { text: reply } });
+        speakViaGemini(reply, fallbackAbort?.signal);
         sendToClient({ serverContent: { turnComplete: true } });
       } catch (err) {
         if (err?.name !== 'AbortError') {
@@ -433,7 +456,7 @@ export function attachJarvisWebSocket({
             if (hasAudio || hasText) {
               turnLatencyLogged = true;
               console.log(
-                `[Latência] fim da fala → 1º áudio/texto: ${Date.now() - lastUserAudioTs}ms`
+                `[Latência] fim da fala → 1º áudio/texto: ${Date.now() - lastUserAudioTs}ms (voz: ${currentVoice})`
               );
             }
           }
@@ -537,16 +560,22 @@ export function attachJarvisWebSocket({
       const payload = typeof data === 'string' ? data : data.toString('utf8');
       try {
         const ctrl = JSON.parse(payload);
-        if (ctrl?.type === 'set_voice' && (ctrl.voiceName === 'Charon' || ctrl.voiceName === 'Aoede')) {
-          sessionVoiceName = ctrl.voiceName;
-          console.log(`[Núcleo] Voz da sessão alterada para ${sessionVoiceName}`);
-          if (!fallbackMode && activeWs) {
-            const old = activeWs;
-            activeWs = null;
-            activeReady = false;
-            try { old.close(1000, 'voice-switch'); } catch { /* noop */ }
-            reconnectRetries = 0;
-            connectGemini(0);
+        if (ctrl?.type === 'set_voice') {
+          const v = ctrl.voiceName;
+          if (VOICE_WHITELIST.has(v)) {
+            const changed = v !== currentVoice;
+            currentVoice = v;
+            sessionVoiceName = v;
+            console.log(`[Núcleo] Voz ativa: ${v}${changed ? ' (trocada pelo usuário)' : ''}`);
+            // Reconecta o Live só quando a voz realmente muda e há sessão ativa.
+            if (changed && !fallbackMode && activeWs && activeWs.readyState === WebSocket.OPEN) {
+              const old = activeWs;
+              activeWs = null;
+              activeReady = false;
+              try { old.close(1000, 'voice-switch'); } catch { /* noop */ }
+              reconnectRetries = 0;
+              connectGemini(0);
+            }
           }
           return;
         }
@@ -583,6 +612,10 @@ export function attachJarvisWebSocket({
       clientClosed = true;
       clearInterval(telemetryInterval);
       if (resumeTimer) clearTimeout(resumeTimer);
+      if (fallbackAbort) {
+        try { fallbackAbort.abort(); } catch { /* noop */ }
+        fallbackAbort = null;
+      }
       pushHistory('user', currentInputBuffer);
       pushHistory('assistant', currentOutputBuffer);
       currentInputBuffer = '';

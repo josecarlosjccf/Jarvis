@@ -33,12 +33,6 @@ export class AudioIO {
     this.activeSources = new Set();
 
     this.micLevel = 0;
-    this.isFallbackSpeaking = false;
-    this.selectedTtsVoice = null;
-    this.voiceGender = null; // 'male' | 'female' — preferência do seletor Charon/Aoede
-    this.ttsRate = 1.04;
-    this.ttsVolume = 1.0;
-    this.ttsVoiceUri = '';
     this.freqScratch = new Uint8Array(64);
 
     // Portão de ruído adaptativo: só envia áudio ao servidor quando há voz.
@@ -49,71 +43,6 @@ export class AudioIO {
     this.micGateHoldover = 9;      // ~290ms de cauda para não cortar palavras
     this.micPreBuffer = [];        // ~320ms de áudio pré-fala (início da frase)
     this.micPreBufferMax = 10;
-
-    if ('speechSynthesis' in window) {
-      this.#selectPreferredPtBrVoice();
-      window.speechSynthesis.onvoiceschanged = () => this.#selectPreferredPtBrVoice();
-    }
-  }
-
-  /** Preferência de gênero da voz (Charon=male, Aoede=female) — aplica já na próxima fala. */
-  setVoiceGender(gender) {
-    this.voiceGender = gender === 'female' ? 'female' : gender === 'male' ? 'male' : null;
-    this.selectedTtsVoice = null;
-    this.#selectPreferredPtBrVoice();
-  }
-
-  #selectPreferredPtBrVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices.length) return null;
-    const ptVoices = voices.filter((v) => /pt[-_]BR/i.test(v.lang));
-    if (this.ttsVoiceUri) {
-      const chosen = ptVoices.find((v) => v.voiceURI === this.ttsVoiceUri);
-      if (chosen) {
-        this.selectedTtsVoice = chosen;
-        return chosen;
-      }
-    }
-    if (this.selectedTtsVoice) return this.selectedTtsVoice;
-
-    const FEMALE_RE = /maria|luciana|fernanda|joana|ana|female|feminina|woman|helena|francisca|leticia|beatriz/i;
-    const MALE_RE = /daniel|felipe|ricardo|thiago|joao|joão|antonio|antônio|homem|male|paulo|william|george/i;
-
-    let pick = null;
-    if (this.voiceGender === 'female') {
-      pick = ptVoices.find((v) => FEMALE_RE.test(v.name)) ||
-        ptVoices.find((v) => !MALE_RE.test(v.name));
-    } else if (this.voiceGender === 'male') {
-      pick = ptVoices.find((v) => MALE_RE.test(v.name) && !FEMALE_RE.test(v.name)) ||
-        ptVoices.find((v) => MALE_RE.test(v.name));
-    }
-    if (!pick) {
-      pick = ptVoices.find((v) =>
-        /antonio|daniel|felipe|ricardo|thiago|male|homem/i.test(v.name)
-      );
-    }
-    this.selectedTtsVoice = pick || ptVoices[0] || null;
-    return this.selectedTtsVoice;
-  }
-
-  getPtBrVoices() {
-    if (!('speechSynthesis' in window)) return [];
-    return window.speechSynthesis.getVoices().filter((v) => /pt[-_]BR/i.test(v.lang));
-  }
-
-  setVoiceConfig({ voiceURI, rate, volume } = {}) {
-    if (typeof voiceURI === 'string') {
-      this.ttsVoiceUri = voiceURI;
-      this.selectedTtsVoice = null;
-      this.#selectPreferredPtBrVoice();
-    }
-    if (Number.isFinite(Number(rate))) {
-      this.ttsRate = Math.max(0.8, Math.min(1.5, Number(rate)));
-    }
-    if (Number.isFinite(Number(volume))) {
-      this.ttsVolume = Math.max(0, Math.min(1, Number(volume)));
-    }
   }
 
   ensurePlaybackContext() {
@@ -269,40 +198,6 @@ export class AudioIO {
     };
   }
 
-  speakWithUnifiedTts(text) {
-    if (!('speechSynthesis' in window) || !text) return;
-    window.speechSynthesis.cancel();
-
-    // Evita que o TTS soletre siglas/nome: "J.A.R.V.I.S." -> "Járvis".
-    const spoken = String(text)
-      .replace(/J\.?\s*A\.?\s*R\.?\s*V\.?\s*I\.?\s*S\.?/gi, 'Járvis')
-      .replace(/\bJARVIS\b/gi, 'Járvis');
-    const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.lang = 'pt-BR';
-    utterance.pitch = 0.92;
-    utterance.rate = this.ttsRate;
-    utterance.volume = this.ttsVolume;
-    if (!this.selectedTtsVoice) this.#selectPreferredPtBrVoice();
-    if (this.selectedTtsVoice) utterance.voice = this.selectedTtsVoice;
-
-    utterance.onstart = () => {
-      this.isFallbackSpeaking = true;
-      if (this.onSpeakingStateChange) this.onSpeakingStateChange(true);
-    };
-
-    utterance.onend = () => {
-      this.isFallbackSpeaking = false;
-      if (this.onSpeakingStateChange) this.onSpeakingStateChange(false);
-    };
-
-    utterance.onerror = () => {
-      this.isFallbackSpeaking = false;
-      if (this.onSpeakingStateChange) this.onSpeakingStateChange(false);
-    };
-
-    window.speechSynthesis.speak(utterance);
-  }
-
   stopAllPlayback() {
     for (const src of this.activeSources) {
       try {
@@ -313,11 +208,6 @@ export class AudioIO {
     }
     this.activeSources.clear();
     this.nextPlayTime = this.playbackCtx ? this.playbackCtx.currentTime : 0;
-
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    this.isFallbackSpeaking = false;
   }
 
   getOutputEnergy() {
@@ -326,9 +216,6 @@ export class AudioIO {
       let sum = 0;
       for (let i = 0; i < this.freqScratch.length; i++) sum += this.freqScratch[i];
       return Math.min(1, sum / (this.freqScratch.length * 120));
-    }
-    if (this.isFallbackSpeaking) {
-      return 0.4 + Math.abs(Math.sin(performance.now() * 0.011)) * 0.35;
     }
     return 0;
   }
@@ -344,15 +231,6 @@ export class AudioIO {
       this.analyserNode.getByteFrequencyData(this.freqScratch);
       for (let i = 0; i < binCount; i++) {
         out[i] = (this.freqScratch[i] || 0) / 255;
-      }
-      return out;
-    }
-
-    if (this.isFallbackSpeaking) {
-      const t = performance.now() * 0.008;
-      for (let i = 0; i < binCount; i++) {
-        const env = Math.sin((i / binCount) * Math.PI);
-        out[i] = env * (0.28 + 0.38 * Math.abs(Math.sin(t + i * 0.42)));
       }
       return out;
     }
@@ -396,6 +274,6 @@ export class AudioIO {
   }
 
   isOutputActive() {
-    return this.activeSources.size > 0 || this.isFallbackSpeaking;
+    return this.activeSources.size > 0;
   }
 }

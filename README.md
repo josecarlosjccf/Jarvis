@@ -11,7 +11,7 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 
 ### 🎙️ Voz e IA (híbrida)
 * **Gemini Live/API** principal + **fallback silencioso** para Groq/Hugging Face, com retomada automática sem `F5`.
-* **Voz instantânea:** seletor `Charon` (masc.) / `Aoede` (fem.) no HUD — troca via WebSocket (`set_voice`) e no TTS de fallback.
+* **Voz travada e única:** apenas Gemini TTS — `Charon` (masc.) / `Aoede` (fem.) — fonte única `jarvis_voice_cfg` + espelho no servidor; `speechSynthesis`/vozes do navegador **removidas**. No fallback, Groq/HF geram só texto → normalizado (sem markdown/URLs/emojis) e sintetizado pelo Gemini em frases curtas (first-byte rápido).
 * Captura em **16kHz nativo** com `echoCancellation`/`noiseSuppression`/`autoGainControl` e idioma travado em `pt-BR`.
 * **Baixa latência:** VAD do Gemini Live ajustado (`realtimeInputConfig`: sensibilidade alta, `silenceDurationMs: 400`) + noise gate adaptativo no cliente — resposta começa assim que você termina de falar.
 * Tool Calling nos provedores + detecção de intenção local (`intentService.js`) como rede de segurança.
