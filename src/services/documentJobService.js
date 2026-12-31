@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { parseContentBlocks, normOpts } from '../models/document/contentBlocks.js';
+import { orderAndDedupeSections, CANONICAL_STRUCTURE_NOTE } from '../../JARVIS_Server/config/documentStructure.js';
 import { runPython } from './pythonBridge.js';
 import { pesquisarWeb } from './webSearchService.js';
 
@@ -116,6 +117,7 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       opts?.incluirCapa ? 'Incluir página de capa com o título.' : '',
       opts?.incluirSumario ? 'Incluir sumário.' : '',
       pageNote,
+      CANONICAL_STRUCTURE_NOTE,
       totalWords ? `Orçamento total: ~${totalWords} palavras para o documento inteiro.` : '',
       '',
       'PEDIDO DO USUÁRIO / TEMA:',
@@ -184,7 +186,9 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       }
       if (body) parts.push(`${heading}\n\n${body}`);
     }
-    const full = parts.join('\n\n');
+    // Ordena pela estrutura canônica (Introdução -> ... -> Referências por
+    // último) e remove títulos duplicados que o LLM gerou.
+    const full = orderAndDedupeSections(parts).join('\n\n');
     return { text: full || brief, engine: 'llm-sections' };
   }
 

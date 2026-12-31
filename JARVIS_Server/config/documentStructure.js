@@ -1,0 +1,65 @@
+/**
+ * Estrutura canônica de documentos acadêmicos/trabalhos do J.A.R.V.I.S.
+ * Usada pelo documentJobService para ordenar seções, deduplicar títulos
+ * e garantir que Referências seja sempre a última seção.
+ *
+ * Regra: cada seção recebe um `order` — quanto menor, mais cedo no doc.
+ * Seções não reconhecidas ficam no meio (order 50), mantendo ordem relativa.
+ */
+export const DOC_SECTION_ORDER = [
+  { key: 'introducao',   pattern: /introdu/i,                                   order: 10 },
+  { key: 'contexto',     pattern: /contextualiz|problema|justificativa|relev/i, order: 15 },
+  { key: 'fundamentacao',pattern: /fundamenta|referencial|revis[aã]o|estado da arte|conceitos|base te[oó]rica/i, order: 20 },
+  { key: 'desenvolvimento', pattern: /desenvolvimento|metodologia|m[eé]todos?|resultados?|an[aá]lise|implementa/i, order: 30 },
+  { key: 'cronograma',   pattern: /cronograma|prazos|cronogram/i,               order: 40 },
+  { key: 'custos',       pattern: /custos?|or[cç]amento|financeir|investiment/i, order: 45 },
+  { key: 'conclusao',    pattern: /conclus/i,                                   order: 80 },
+  { key: 'referencias',  pattern: /refer[eê]ncia/i,                             order: 999 },
+];
+
+/** Retorna o `order` canônico de um título de seção (50 = não mapeado). */
+export function sectionOrder(headingText) {
+  const t = String(headingText || '');
+  for (const s of DOC_SECTION_ORDER) {
+    if (s.pattern.test(t)) return s.order;
+  }
+  return 50;
+}
+
+/** Normaliza título para deduplicação (minúsculas, sem números/pontuação). */
+export function normalizeHeading(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/^#+\s*/, '')
+    .replace(/^\d+(\.\d+)*[.)]?\s*/, '')
+    .replace(/[^a-zà-ú0-9 ]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Ordena partes "heading\n\nbody" pela estrutura canônica e remove
+ * seções duplicadas (mesmo título normalizado — fica a primeira).
+ * Referências sempre termina o documento.
+ */
+export function orderAndDedupeSections(parts) {
+  const seen = new Set();
+  const decorated = [];
+  for (const part of parts) {
+    const heading = (part.match(/^#+\s*(.+)$/m) || [])[1] || '';
+    const key = normalizeHeading(heading);
+    if (key && seen.has(key)) continue; // duplicata -> descarta
+    if (key) seen.add(key);
+    decorated.push({ part, heading, order: sectionOrder(heading) });
+  }
+  // Ordenação estável: canônico primeiro; não-mapeados (50) mantêm ordem.
+  decorated.sort((a, b) => a.order - b.order);
+  return decorated.map((d) => d.part);
+}
+
+/** Texto de contexto injetado no prompt do outline com a ordem canônica. */
+export const CANONICAL_STRUCTURE_NOTE =
+  'ORDEM CANÔNICA OBRIGATÓRIA das seções: Introdução -> Contextualização/Problema -> ' +
+  'Fundamentação/Referencial -> Desenvolvimento/Metodologia -> Cronograma -> Custos -> ' +
+  'Conclusão -> Referências Bibliográficas (SEMPRE por último, uma única vez). ' +
+  'Numere as seções na ordem (1., 1.1, 2., 2.1...) e não repita títulos.';
