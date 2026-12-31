@@ -322,7 +322,7 @@ export class AiRouterService {
    * (maxOutputTokens alto), fallback para a cadeia Groq/HF.
    */
   async generatePlainText(prompt, { systemPrompt = '', maxTokens = 8192, timeoutMs = 90000 } = {}) {
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
+    const models = ['gemini-2.5-flash', 'gemini-2.5-pro'];
     if (this.geminiApiKey) {
       for (const model of models) {
         if (this.isModelInCooldown(`gemini-text:${model}`)) continue;
@@ -343,6 +343,34 @@ export class AiRouterService {
           );
           if (!res.ok) {
             const txt = await res.text();
+            // 503 = alta demanda temporária: espera e tenta o mesmo modelo 1x
+            // antes de descartar — spikes passam em segundos.
+            if (res.status === 503) {
+              await new Promise((r) => setTimeout(r, 2500));
+              const retry = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.geminiApiKey}`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 }
+                  }),
+                  dispatcher: httpAgent,
+                  signal: AbortSignal.timeout(timeoutMs)
+                }
+              );
+              if (retry.ok) {
+                const rdata = await retry.json();
+                const rtext = (rdata.candidates?.[0]?.content?.parts || [])
+                  .map((p) => p.text || '').join('').trim();
+                if (rtext) {
+                  console.log(`[Núcleo] Texto gerado via Gemini (${model}, retry 503)`);
+                  return { text: rtext, provider: 'gemini', model };
+                }
+              }
+            }
             throw new Error(`HTTP ${res.status}: ${txt.slice(0, 120)}`);
           }
           const data = await res.json();

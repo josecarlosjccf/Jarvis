@@ -158,11 +158,23 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       const wordHint = perSectionWords && !isRefs
         ? `Escreva aproximadamente ${perSectionWords} palavras nesta seção (~${Math.max(4, Math.round(perSectionWords / 110))} parágrafos).`
         : '';
-      const { text: sectionText } = await aiRouter.generatePlainText(
-        `${ctx}\n\nEscreva AGORA apenas o conteúdo desta seção: "${heading.replace(/^#+\s*/, '')}".\n${wordHint}\n` +
-        (isRefs ? 'Use as FONTES PESQUISADAS como base das referências no formato ABNT.\n' : ''),
-        { systemPrompt: SECTION_PROMPT, maxTokens: 8192, timeoutMs: 90000 }
-      );
+      // Uma seção que falha (503, timeout, rate limit) não derruba o
+      // documento inteiro: tenta 1x e, persistindo, omite a seção.
+      let sectionText = '';
+      for (let sTry = 0; sTry < 2; sTry++) {
+        try {
+          const res = await aiRouter.generatePlainText(
+            `${ctx}\n\nEscreva AGORA apenas o conteúdo desta seção: "${heading.replace(/^#+\s*/, '')}".\n${wordHint}\n` +
+            (isRefs ? 'Use as FONTES PESQUISADAS como base das referências no formato ABNT.\n' : ''),
+            { systemPrompt: SECTION_PROMPT, maxTokens: 8192, timeoutMs: 90000 }
+          );
+          sectionText = res.text || '';
+          break;
+        } catch (err) {
+          console.warn(`[Docs] Seção "${heading}" falhou (tentativa ${sTry + 1}): ${err.message}`);
+          if (sTry === 1) sectionText = '';
+        }
+      }
       let body = String(sectionText || '').trim();
       // Remove vazamento: seção não-referência às vezes termina com seu
       // próprio bloco "## Referências" / "REFERÊNCIAS:" — corta tudo dali.
