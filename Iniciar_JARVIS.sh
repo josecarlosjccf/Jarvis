@@ -31,7 +31,12 @@ if [ -f "$PYAI_REQ" ] && [ ! -f "$PYAI_MARK" ]; then
         if "$PYBIN" -m pip install --quiet --disable-pip-version-check -r "$PYAI_REQ" >/dev/null 2>&1; then
             echo "  + dependências base OK"
             # Pacotes de idioma do Argos (offline) — best effort, não bloqueia.
-            "$PYBIN" -m argospm install translate-pt_en translate-en_pt translate-pt_es translate-es_pt >/dev/null 2>&1 || true
+            ARGO_BIN="$(command -v argospm || echo "$HOME/.local/bin/argospm")"
+            if [ -x "$ARGO_BIN" ]; then
+                for pkg in translate-pt_en translate-en_pt translate-pt_es translate-es_pt; do
+                    "$ARGO_BIN" install "$pkg" >/dev/null 2>&1 || true
+                done
+            fi
             echo "  + idiomas offline (pt<->en/es) OK"
             echo "ok" > "$PYAI_MARK"
         else
