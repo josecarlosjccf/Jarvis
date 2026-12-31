@@ -30,7 +30,7 @@ export function createSystemController({ systemModel, workspaceDir, serverDir })
     async abrirAplicativoOuSite(args = {}) {
       try {
         const alvo = String(args.alvo || args.alvo || args.nome || args.site || '').trim();
-        const result = await systemModel.openAppOrSite(alvo);
+        const result = await systemModel.openAppOrSite(alvo, { workspaceDir, serverDir });
         const descricao = describeOpenTarget(alvo);
         const BROWSER_LABEL = { brave: 'Brave', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
         const kindLabel = result.kind === 'site' || result.kind === 'url' || result.kind === 'browser' || result.kind === 'search'

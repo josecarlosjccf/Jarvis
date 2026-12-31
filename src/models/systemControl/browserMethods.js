@@ -133,7 +133,124 @@ export default class BrowserMethods {
     throw new Error(`Plataforma não suportada para abertura de URLs: ${this.platform}`);
   }
 
-  async openAppOrSite(rawTarget) {
+  /** Extensões que indicam pedido de arquivo local (nunca ir pro Google). */
+  static FILE_EXTS = new Set([
+    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'json',
+    'md', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'zip', 'rar',
+    '7z', 'mp3', 'mp4', 'wav', 'avi', 'mkv', 'exe', 'msi', 'apk', 'html', 'htm'
+  ]);
+
+  /**
+   * Tenta resolver `target` como arquivo local existente:
+   * 1) caminho absoluto/relativo existente (validado pela blacklist);
+   * 2) nome de arquivo dentro de JARVIS_Workspace (match exato/parcial,
+   *    case-insensitive, com ou sem extensão);
+   * 3) busca em raízes pessoais permitidas.
+   * Retorna { path } ou null. Nunca lança exceção de segurança — retorna
+   * { blocked: reason } quando a blacklist barra.
+   */
+  resolveLocalFile(target, { workspaceDir = '', serverDir = '' } = {}) {
+    const raw = String(target || '').trim().replace(/^["']+|["']+$/g, '');
+    if (!raw) return null;
+    const hasExtEarly = path.extname(raw).replace('.', '').toLowerCase();
+    // URL explícita nunca é arquivo — a menos que tenha extensão de arquivo
+    // conhecida (ex.: "relatorio.pdf" não é URL).
+    if (/^(about|https?|file|mailto|tel):/i.test(raw)) return null;
+    if (looksLikeUrl(raw) && !BrowserMethods.FILE_EXTS.has(hasExtEarly)) return null;
+
+    const hasExt = hasExtEarly;
+    const looksLikeFile = BrowserMethods.FILE_EXTS.has(hasExt) || /[\\/]/.test(raw);
+    if (!looksLikeFile && !workspaceDir) return null;
+
+    // 1) Caminho explícito (absoluto ou relativo) — valida blacklist.
+    if (/[\\/]/.test(raw) || path.isAbsolute(raw) || fs.existsSync(raw)) {
+      try {
+        const { real } = this.resolveGlobalPath(raw, { serverDir });
+        if (fs.existsSync(real) && fs.statSync(real).isFile()) {
+          return { path: real };
+        }
+      } catch { /* segue para busca por nome */ }
+    }
+
+    // 2) Busca por nome dentro de JARVIS_Workspace e raízes pessoais.
+    const searchRoots = [];
+    if (workspaceDir) searchRoots.push(path.resolve(workspaceDir));
+    if (typeof this.getAllowedPersonalRoots === 'function') {
+      try {
+        const rootsObj = this.getAllowedPersonalRoots(workspaceDir) || {};
+        for (const root of Object.values(rootsObj)) {
+          if (root && !searchRoots.includes(path.resolve(root)) && fs.existsSync(root)) {
+            searchRoots.push(path.resolve(root));
+          }
+        }
+      } catch { /* sem raízes pessoais */ }
+    }
+
+    const needle = raw.toLowerCase();
+    const needleBase = path.basename(raw).toLowerCase();
+    let exact = null;
+    let partial = null;
+    const MAX_DEPTH = 4;
+    const MAX_VISITS = 4000;
+    let visited = 0;
+
+    const walk = (dir, depth) => {
+      if (visited++ > MAX_VISITS || exact) return;
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (exact || visited > MAX_VISITS) return;
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (depth < MAX_DEPTH && !/^(node_modules|\.git|memory|\.deps_ready)$/i.test(e.name)) {
+            walk(full, depth + 1);
+          }
+          continue;
+        }
+        const lower = e.name.toLowerCase();
+        // exato com ou sem extensão
+        if (lower === needle || lower === needleBase) { exact = full; return; }
+        // parcial: nome pedido é prefixo do arquivo ou vice-versa
+        const base = lower.replace(/\.[^.]+$/, '');
+        const reqBase = needleBase.replace(/\.[^.]+$/, '');
+        if (!partial && (base === reqBase || base.startsWith(reqBase) || reqBase.startsWith(base))) {
+          partial = full;
+        }
+      }
+    };
+    for (const root of searchRoots) {
+      try {
+        if (fs.existsSync(root) && fs.statSync(root).isDirectory()) walk(root, 0);
+      } catch { /* próximo root */ }
+      if (exact) break;
+    }
+    const found = exact || partial;
+    return found ? { path: found, partial: !exact } : null;
+  }
+
+  /** Abre um arquivo local no aplicativo padrão do SO. */
+  async openLocalFile(filePath) {
+    const abs = path.resolve(String(filePath));
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      throw new Error(`Arquivo não encontrado: ${abs}`);
+    }
+    if (IS_WIN) {
+      // start "" "<path>" — aspas duplas protegem espaços no nome.
+      const child = spawn('cmd.exe', ['/d', '/s', '/c', 'start', '""', abs], {
+        detached: true, stdio: 'ignore', windowsHide: false
+      });
+      child.unref();
+      return { openedWith: 'aplicativo padrão do Windows' };
+    }
+    if (IS_LINUX) {
+      const child = spawn('xdg-open', [abs], { detached: true, stdio: 'ignore' });
+      child.unref();
+      return { openedWith: 'xdg-open' };
+    }
+    throw new Error('Plataforma não suportada para abrir arquivos locais.');
+  }
+
+  async openAppOrSite(rawTarget, { workspaceDir = '', serverDir = '' } = {}) {
     const target = String(rawTarget || '').trim();
     if (!target) throw new Error('Informe o aplicativo ou site a abrir.');
 
@@ -145,6 +262,27 @@ export default class BrowserMethods {
     }
     // Navegador mencionado junto do destino ("youtube no firefox")
     const browserHint = resolveBrowserId(target);
+
+    // Arquivo local tem prioridade sobre URL/site: nomes como
+    // "relatorio.pdf" parecem TLD para looksLikeUrl, então a checagem
+    // precisa vir ANTES dos branches de site/URL. Exceção: algo como
+    // "site.com/pagina.html" é URL (domínio com path), não arquivo.
+    const earlyExt = path.extname(target).replace('.', '').toLowerCase();
+    const hasScheme = /^(about|https?|file|mailto|tel):/i.test(target);
+    const hasSlash = /[\\/]/.test(target);
+    const firstSeg = hasSlash ? target.split(/[\\/]/)[0] : target;
+    const domainPrefix = hasSlash && /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/i.test(firstSeg);
+    const earlyLooksLikeFile = !hasScheme && !domainPrefix && (
+      BrowserMethods.FILE_EXTS.has(earlyExt) || hasSlash
+    );
+    if (earlyLooksLikeFile) {
+      const localFile = this.resolveLocalFile(target, { workspaceDir, serverDir });
+      if (localFile) {
+        const r = await this.openLocalFile(localFile.path);
+        return { kind: 'file', path: localFile.path, partial: localFile.partial, ...r };
+      }
+      throw new Error(`Não encontrei o arquivo "${target}" no workspace nem nos caminhos permitidos.`);
+    }
 
     const siteUrl = resolveSiteUrl(target);
     if (siteUrl) {
@@ -190,6 +328,20 @@ export default class BrowserMethods {
       } catch (err) {
         throw new Error(`Falha ao abrir "${target}": ${err.message}`);
       }
+    }
+
+    // Antes de cair no Google: o alvo pode ser um arquivo local.
+    const localFile = this.resolveLocalFile(target, { workspaceDir, serverDir });
+    if (localFile) {
+      const r = await this.openLocalFile(localFile.path);
+      return { kind: 'file', path: localFile.path, partial: localFile.partial, ...r };
+    }
+
+    // Se o alvo "parece arquivo" (tem extensão conhecida ou caminho) mas não
+    // existe, avisa em vez de pesquisar no Google.
+    const ext = path.extname(target).replace('.', '').toLowerCase();
+    if (BrowserMethods.FILE_EXTS.has(ext) || /[\\/]/.test(target)) {
+      throw new Error(`Não encontrei o arquivo "${target}" no workspace nem nos caminhos permitidos.`);
     }
 
     const url = `https://www.google.com/search?q=${encodeURIComponent(target)}`;

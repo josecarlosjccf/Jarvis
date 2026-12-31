@@ -6,3 +6,5 @@ python-docx>=1.1.0
 argostranslate>=1.9.6
 noisereduce>=3.0.0
 numpy>=1.26.0
+matplotlib>=3.8.0
+pandas>=2.0.0

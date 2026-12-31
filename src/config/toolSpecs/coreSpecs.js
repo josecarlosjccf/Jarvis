@@ -250,6 +250,42 @@ export const CORE_TOOL_SPECS = [
       titulo: {
         type: 'string',
         description: 'Título exibido no documento (opcional; usa o nome do arquivo se omitido).'
+      },
+      fonte: {
+        type: 'string',
+        description: 'Fonte do documento (opcional, padrão Arial). Ex: "Times New Roman"'
+      },
+      tamanho: {
+        type: 'integer',
+        description: 'Tamanho da fonte em pt (opcional, padrão 12).'
+      },
+      alinhamento: {
+        type: 'string',
+        description: 'Alinhamento do corpo: "justificar" (padrão), "esquerda", "centro" ou "direita".'
+      },
+      tituloAlinhamento: {
+        type: 'string',
+        description: 'Alinhamento dos títulos: "centro" (padrão), "esquerda" ou "direita".'
+      },
+      espacamento: {
+        type: 'number',
+        description: 'Espaçamento entre linhas (opcional, padrão 1.15; faixa 1.0–2.0).'
+      },
+      corTitulo: {
+        type: 'string',
+        description: 'Cor do título em hexadecimal sem # (opcional, padrão preto 000000).'
+      },
+      incluirCapa: {
+        type: 'boolean',
+        description: 'true para gerar página de capa com o título (padrão false).'
+      },
+      incluirSumario: {
+        type: 'boolean',
+        description: 'true para incluir sumário automático dos títulos (padrão false).'
+      },
+      graficos: {
+        type: 'array',
+        description: 'Gráficos a gerar via Python/matplotlib. Cada item: {"type":"bar|line|pie|scatter","title":"...","labels":["..."],"values":[1,2],"values2":[...] (opcional, séries),"x":[...] (scatter),"y":[...] (scatter)}.'
       }
     },
     required: ['filename', 'content']
