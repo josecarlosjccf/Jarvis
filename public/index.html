@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>J.A.R.V.I.S. — Interface Neural</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>J.A.R.V.I.S. — Núcleo Neural</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -13,236 +13,142 @@
   <link rel="stylesheet" href="/css/main.css" />
 </head>
 <body>
-  <div class="hud-bg">
-    <div class="hud-grid"></div>
-    <div class="hud-scanline"></div>
-    <div class="hud-ambient" id="hudAmbient"></div>
-    <div class="hud-vignette"></div>
+  <!-- Fundo vivo: grade + orbes + scanline + vinheta -->
+  <div class="fx-bg" aria-hidden="true">
+    <div class="fx-grid"></div>
+    <div class="fx-orb orb-a"></div>
+    <div class="fx-orb orb-b"></div>
+    <div class="fx-orb orb-c"></div>
+    <div class="fx-scan"></div>
+    <div class="fx-vignette"></div>
   </div>
 
-  <!-- Liquid Glass Topbar -->
-  <header class="topbar">
-    <div class="brand-area">
+  <div class="shell">
+    <!-- ===== TOPBAR minimalista ===== -->
+    <header class="top">
       <div class="brand">
-        <span class="brand-dot" id="connDot"></span>
-        <div>
+        <span class="brand-sig" id="connDot"></span>
+        <div class="brand-txt">
           <h1>J.A.R.V.I.S.</h1>
-          <span class="subtitle">NÚCLEO DE INTELIGÊNCIA PESSOAL</span>
+          <span>NUCLEAR OS // ONLINE</span>
         </div>
       </div>
 
-      <div class="hw-telemetry liquid-glass" id="hwTelemetry" title="Telemetria de Hardware em Tempo Real">
-        <div class="hw-metric">
-          <span class="hw-label">CPU</span>
-          <div class="hw-bar"><div class="hw-fill" id="cpuBar"></div></div>
-          <span class="hw-val" id="cpuVal">--%</span>
+      <div class="top-mid">
+        <div class="tele" id="hwTelemetry" title="Telemetria">
+          <div class="t-item"><em>CPU</em><div class="t-bar"><i id="cpuBar"></i></div><b id="cpuVal">--</b></div>
+          <div class="t-item"><em>GPU</em><div class="t-bar"><i id="gpuBar"></i></div><b id="gpuVal">--</b></div>
+          <div class="t-item"><em>RAM</em><div class="t-bar"><i id="ramBar"></i></div><b id="ramVal">--</b></div>
         </div>
-        <div class="hw-metric">
-          <span class="hw-label">GPU</span>
-          <div class="hw-bar"><div class="hw-fill" id="gpuBar"></div></div>
-          <span class="hw-val" id="gpuVal">--%</span>
-        </div>
-        <div class="hw-metric">
-          <span class="hw-label">RAM</span>
-          <div class="hw-bar"><div class="hw-fill" id="ramBar"></div></div>
-          <span class="hw-val" id="ramVal">--%</span>
-        </div>
+        <div class="clock" id="hudClock"><b id="clockTime">--:--</b><i>BRT</i></div>
+        <button id="silentBtn" class="icon-btn" type="button" title="Modo silencioso">🔊</button>
+        <div class="pill" id="statusPill" data-state="standby"><i></i><span id="statusText">PRONTO</span></div>
       </div>
-    </div>
+    </header>
 
-    <div class="topbar-right">
-      <div class="hud-clock liquid-glass" id="hudClock" title="Horário sincronizado (Brasília, UTC-3)">
-        <span class="clock-time" id="clockTime">--:--:--</span>
-        <span class="clock-tz">BRT • ONLINE</span>
-      </div>
-      <button id="silentBtn" class="silent-btn liquid-glass" type="button" title="Modo silencioso: respostas só na legenda" aria-label="Alternar modo silencioso">🔊</button>
-      <div class="status-pill liquid-glass" id="statusPill" data-state="standby">
-        <span class="status-indicator"></span>
-        <span id="statusText">PRONTO</span>
-      </div>
-    </div>
-  </header>
+    <!-- ===== PALCO PRINCIPAL (fixo, sem rolagem) ===== -->
+    <main class="stage">
+      <!-- Núcleo central -->
+      <section class="core">
+        <div class="core-frame">
+          <span class="corner c1"></span><span class="corner c2"></span>
+          <span class="corner c3"></span><span class="corner c4"></span>
 
-  <!-- Widget flutuante de Clima (fora do fluxo do palco — nunca sobrepõe o painel) -->
-  <div class="weather-widget liquid-glass" id="weatherWidget" hidden>
-    <button class="weather-close" id="weatherClose" type="button" aria-label="Fechar widget de clima">✕</button>
-    <div class="weather-head">
-      <span class="weather-icon" id="weatherIcon">⛅</span>
-      <div class="weather-loc">
-        <span class="weather-city" id="weatherCity">—</span>
-        <span class="weather-cond" id="weatherCond"></span>
-      </div>
-      <div class="weather-temp"><span id="weatherTemp">--°</span></div>
-    </div>
-    <div class="weather-meta">
-      <span>Sensação <b id="weatherFeels">--°</b></span>
-      <span>Umidade <b id="weatherHum">--%</b></span>
-      <span>Chuva <b id="weatherPrecip">--%</b></span>
-    </div>
-    <div class="weather-days" id="weatherDays"></div>
-  </div>
-
-  <!-- Main 2-Column Layout: Left Balanced Core Stage + Permanent Right Workspace -->
-  <main class="hud-layout">
-    <section class="core-stage">
-      <div class="hud-corners" aria-hidden="true">
-        <span></span><span></span><span></span><span></span>
-      </div>
-
-      <!-- 3D Liquid Glass Core Sphere + 3D Orbital Rings -->
-      <div class="reactor-wrapper" id="reactorWrapper" data-state="standby">
-        <canvas id="coreCanvas" width="560" height="560"></canvas>
-
-        <div class="holo-rings" aria-hidden="true">
-          <span class="holo-ring ring-1"></span>
-          <span class="holo-ring ring-2"></span>
-          <span class="holo-ring ring-3"></span>
-        </div>
-
-        <div class="reactor-label liquid-glass">
-          <span id="reactorStateLabel">PRONTO</span>
-        </div>
-      </div>
-
-      <!-- Bidirectional Audio Waves -->
-      <div class="wave-stage">
-        <canvas id="waveCanvas" width="640" height="76"></canvas>
-      </div>
-
-      <!-- Real-Time Subtitles (feed fixo de 4 linhas) -->
-      <div class="subtitle-stage liquid-glass" id="transcriptBox" aria-live="polite">
-        <div class="transcript-feed" id="transcriptFeed"></div>
-      </div>
-
-      <!-- Liquid Glass Voice Control -->
-      <div class="controls-area">
-        <button id="micBtn" class="mic-btn liquid-glass" type="button">
-          <svg class="mic-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-            <line x1="12" y1="19" x2="12" y2="23" />
-            <line x1="8" y1="23" x2="16" y2="23" />
-          </svg>
-          <span id="micBtnLabel">INICIAR CONVERSA</span>
-        </button>
-        <p class="mic-hint" id="micHint">Toque para falar com o J.A.R.V.I.S.</p>
-      </div>
-
-      <!-- Alerta futurista de Timer concluído -->
-      <div class="timer-alert" id="timerAlert" hidden>
-        <div class="timer-alert-box liquid-glass">
-          <span class="timer-alert-pulse" aria-hidden="true"></span>
-          <span class="timer-alert-icon">⏱</span>
-          <div class="timer-alert-text">
-            <strong>TIMER CONCLUÍDO</strong>
-            <span id="timerAlertLabel">Timer finalizado</span>
+          <div class="reactor" id="reactorWrapper" data-state="standby">
+            <canvas id="coreCanvas"></canvas>
+            <div class="rings"><i class="r1"></i><i class="r2"></i><i class="r3"></i></div>
+            <div class="reactor-tag"><span id="reactorStateLabel">PRONTO</span></div>
           </div>
-          <button class="timer-alert-close" id="timerAlertClose" type="button" aria-label="Dispensar">✕</button>
-        </div>
-      </div>
-    </section>
 
-    <!-- Permanently Visible Right-Side Workspace Panel -->
-    <aside class="side-panel liquid-glass-panel" id="sidePanel">
-      <!-- File Upload & Multimodal Analysis Card -->
-      <div class="panel-card upload-card liquid-glass">
-        <div class="card-header">
-          <h3>ANÁLISE DE ARQUIVOS</h3>
-          <span class="quota-text" id="uploadQuotaText">0/5 • 0.0 / 20 MB</span>
+          <canvas id="waveCanvas"></canvas>
         </div>
 
-        <div class="quota-bar-track">
-          <div class="quota-bar-fill" id="uploadQuotaBar"></div>
+        <!-- Legendas sobrepostas ao núcleo -->
+        <div class="subs glass" id="transcriptBox">
+          <div class="subs-feed" id="transcriptFeed"></div>
         </div>
 
-        <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Anexar arquivos para análise">
-          <input
-            type="file"
-            id="fileInput"
-            multiple
-            accept="image/*,.pdf,.csv,.docx"
-            hidden
-          />
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
-          <span class="drop-title">Clique ou arraste arquivos aqui</span>
-          <span class="drop-sub">Imagens, PDF, CSV ou DOCX (máx. 5 arquivos / 20 MB)</span>
-        </div>
-
-        <div class="upload-alert" id="uploadAlert" hidden></div>
-
-        <div class="upload-chips" id="uploadChips"></div>
-
-        <div class="upload-actions" id="uploadActions" hidden>
-          <input
-            type="text"
-            id="uploadPromptInput"
-            class="upload-prompt-input"
-            placeholder="Pergunta opcional (ex: resuma os dados)..."
-          />
-          <button id="analyzeBtn" class="analyze-btn" type="button">
-            Enviar para Análise
+        <!-- Controle de voz -->
+        <div class="deck">
+          <button id="micBtn" class="mic glass" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+            <span id="micBtnLabel">INICIAR CONVERSA</span>
           </button>
+          <p id="micHint">Toque ou segure para falar</p>
+        </div>
+      </section>
+
+      <!-- ===== PAINEL LATERAL DIREITO (compacto, fixo) ===== -->
+      <aside class="panel">
+        <div class="card glass panel-card" id="filesCard">
+          <header><h3>ARQUIVOS</h3><button id="refreshFilesBtn" class="mini">↻</button></header>
+          <ul class="list" id="filesList"><li class="none">Vazio</li></ul>
         </div>
 
-        <div class="analysis-result" id="analysisResult" hidden></div>
-      </div>
+        <div class="card glass">
+          <header><h3>UPLOAD</h3><span class="tag" id="uploadQuotaText">0/5</span></header>
+          <div class="drop" id="dropZone" tabindex="0">
+            <input type="file" id="fileInput" multiple accept="image/*,.pdf,.csv,.docx" hidden />
+            <span class="drop-ico">⇪</span>
+            <span>Solte ou clique</span>
+            <small>img · pdf · csv · docx</small>
+          </div>
+          <div class="u-alert" id="uploadAlert" hidden></div>
+          <div class="u-chips" id="uploadChips"></div>
+          <div class="u-actions" id="uploadActions" hidden>
+            <input id="uploadPromptInput" placeholder="Pergunta opcional..." />
+            <button id="analyzeBtn" class="go">ANALISAR</button>
+          </div>
+          <div class="u-result" id="analysisResult" hidden></div>
+        </div>
 
-      <!-- Local Network (Wi-Fi) Card -->
-      <div class="panel-card network-card liquid-glass">
-        <div class="card-header">
-          <h3>REDE LOCAL (WI-FI)</h3>
-          <span class="badge-live">ONLINE</span>
+        <div class="card glass">
+          <header><h3>REDE</h3><span class="tag live">ON</span></header>
+          <a id="networkUrlLink" href="#">—</a>
+          <button id="copyUrlBtn" class="mini wide">Copiar URL</button>
+          <div class="ws-path" id="workspacePathText"></div>
         </div>
-        <div class="network-url-row">
-          <a id="networkUrlLink" href="#" target="_blank" rel="noopener">Carregando...</a>
-          <button id="copyUrlBtn" class="mini-btn" type="button">Copiar</button>
-        </div>
-        <div class="workspace-path" id="workspacePathText"></div>
-      </div>
 
-      <!-- Discrete Voice Configuration Card -->
-      <div class="panel-card voice-cfg-card liquid-glass">
-        <div class="card-header">
-          <h3>CONFIGURAÇÃO DE VOZ</h3>
+        <div class="card glass">
+          <header><h3>VOZ</h3></header>
+          <select id="ttsVoiceSelect" class="sel">
+            <option value="Charon">Masculina — Charon</option>
+            <option value="Aoede">Feminina — Aoede</option>
+          </select>
         </div>
-        <div class="voice-cfg-grid">
-          <label class="cfg-row">
-            <span>Voz do Assistente</span>
-            <select id="ttsVoiceSelect" class="cfg-select">
-              <option value="Charon">Masculina (Padrão)</option>
-              <option value="Aoede">Feminina</option>
-            </select>
-          </label>
-        </div>
-      </div>
 
-      <!-- JARVIS_Workspace Files Card -->
-      <div class="panel-card files-card liquid-glass">
-        <div class="card-header">
-          <h3>JARVIS_WORKSPACE</h3>
-          <button id="refreshFilesBtn" class="mini-btn" type="button">Atualizar</button>
+        <div class="card glass">
+          <header><h3>HISTÓRICO</h3><span class="tag" id="historyCount">0</span></header>
+          <ul class="list" id="historyList"><li class="none">—</li></ul>
         </div>
-        <ul class="files-list" id="filesList">
-          <li class="empty-state">Pasta vazia.</li>
-        </ul>
-      </div>
+      </aside>
+    </main>
 
-      <!-- Recent Actions History Card -->
-      <div class="panel-card history-card liquid-glass">
-        <div class="card-header">
-          <h3>HISTÓRICO DE AÇÕES</h3>
-          <span class="count-badge" id="historyCount">0</span>
-        </div>
-        <ul class="history-list" id="historyList">
-          <li class="empty-state">Nenhuma ação executada ainda.</li>
-        </ul>
+    <!-- Widget de clima flutuante -->
+    <div class="wx glass" id="weatherWidget" hidden>
+      <button class="wx-x" id="weatherClose">✕</button>
+      <div class="wx-top">
+        <span class="wx-ico" id="weatherIcon">⛅</span>
+        <div><b id="weatherCity">—</b><i id="weatherCond"></i></div>
+        <b class="wx-temp" id="weatherTemp">--°</b>
       </div>
-    </aside>
-  </main>
+      <div class="wx-meta"><span>Sens <b id="weatherFeels">--</b></span><span>Umid <b id="weatherHum">--</b></span><span>Chuva <b id="weatherPrecip">--</b></span></div>
+      <div class="wx-days" id="weatherDays"></div>
+    </div>
+
+    <!-- Alerta de timer -->
+    <div class="talert" id="timerAlert" hidden>
+      <div class="talert-box glass">
+        <i class="talert-dot"></i>
+        <div><strong>TIMER</strong><span id="timerAlertLabel">concluído</span></div>
+        <button id="timerAlertClose">✕</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="/js/app.js"></script>
 </body>

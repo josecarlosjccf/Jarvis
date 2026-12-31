@@ -1,48 +1,19 @@
-/* ============================================================
-   REACTOR v2 — Núcleo 3D, anéis orbitais e estados
-   ============================================================ */
+/* REACTOR v3 — brilho do núcleo por estado */
+.reactor { filter: drop-shadow(0 0 38px rgba(192, 132, 252, 0.2)); transition: filter 0.5s; }
+.reactor[data-state='listening'] { filter: drop-shadow(0 0 52px rgba(var(--neon-g-rgb), 0.32)); }
+.reactor[data-state='thinking'] { filter: drop-shadow(0 0 52px rgba(255, 209, 102, 0.3)); }
+.reactor[data-state='searching'] { filter: drop-shadow(0 0 52px rgba(var(--neon-c-rgb), 0.32)); }
+.reactor[data-state='speaking'] { filter: drop-shadow(0 0 56px rgba(var(--neon-r-rgb), 0.36)); }
+.reactor[data-state='criando_arquivo'],
+.reactor[data-state='construindo_arquivo'] { filter: drop-shadow(0 0 58px rgba(var(--neon-o-rgb), 0.4)); }
 
-.reactor-wrapper {
-  filter: drop-shadow(0 0 42px rgba(var(--active-rgb), 0.22));
-  transition: filter 0.6s ease;
-}
-
-.reactor-wrapper[data-state='listening'] { filter: drop-shadow(0 0 55px rgba(52, 211, 153, 0.3)); }
-.reactor-wrapper[data-state='thinking'] { filter: drop-shadow(0 0 55px rgba(251, 191, 36, 0.3)); }
-.reactor-wrapper[data-state='searching'] { filter: drop-shadow(0 0 55px rgba(34, 211, 238, 0.32)); }
-.reactor-wrapper[data-state='speaking'] { filter: drop-shadow(0 0 60px rgba(244, 114, 182, 0.34)); }
-.reactor-wrapper[data-state='criando_arquivo'],
-.reactor-wrapper[data-state='construindo_arquivo'] { filter: drop-shadow(0 0 60px rgba(255, 176, 0, 0.36)); }
-
-/* Anéis reagem ao estado — velocidade e cor acompanham o núcleo */
-.reactor-wrapper[data-state='listening'] .holo-ring { border-color: rgba(52, 211, 153, 0.28); }
-.reactor-wrapper[data-state='thinking'] .holo-ring { border-color: rgba(251, 191, 36, 0.28); }
-.reactor-wrapper[data-state='searching'] .holo-ring { border-color: rgba(34, 211, 238, 0.3); }
-.reactor-wrapper[data-state='speaking'] .holo-ring { border-color: rgba(244, 114, 182, 0.3); }
-.reactor-wrapper[data-state='criando_arquivo'] .holo-ring,
-.reactor-wrapper[data-state='construindo_arquivo'] .holo-ring { border-color: rgba(255, 176, 0, 0.34); }
-
-.reactor-wrapper[data-state='speaking'] .holo-ring.ring-1 { animation-duration: 22s; }
-.reactor-wrapper[data-state='criando_arquivo'] .holo-ring.ring-1,
-.reactor-wrapper[data-state='construindo_arquivo'] .holo-ring.ring-1 { animation-duration: 14s; }
-.reactor-wrapper[data-state='listening'] .holo-ring.ring-1 { animation-duration: 30s; }
-
-/* Label do estado — vidro com borda do estado ativo */
-.reactor-label {
-  color: var(--active-color, var(--color-standby));
-  border-color: rgba(var(--active-rgb), 0.4);
-  background: linear-gradient(160deg, rgba(255,255,255,0.08), rgba(2,6,14,0.5));
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  box-shadow:
-    0 10px 34px rgba(0, 4, 12, 0.55),
-    0 0 26px rgba(var(--active-rgb), 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: color 0.4s, border-color 0.4s, box-shadow 0.4s;
-}
-.reactor-wrapper[data-state='listening'] { --active-color: var(--color-listening); --active-rgb: 52, 211, 153; }
-.reactor-wrapper[data-state='thinking'] { --active-color: var(--color-thinking); --active-rgb: 251, 191, 36; }
-.reactor-wrapper[data-state='searching'] { --active-color: var(--color-searching); --active-rgb: 34, 211, 238; }
-.reactor-wrapper[data-state='speaking'] { --active-color: var(--color-speaking); --active-rgb: 244, 114, 182; }
-.reactor-wrapper[data-state='criando_arquivo'],
-.reactor-wrapper[data-state='construindo_arquivo'] { --active-color: var(--color-building); --active-rgb: 255, 176, 0; }
+/* Anéis acompanham o estado */
+.reactor[data-state='listening'] .rings i { border-color: rgba(var(--neon-g-rgb), 0.3); }
+.reactor[data-state='thinking'] .rings i { border-color: rgba(255, 209, 102, 0.3); }
+.reactor[data-state='searching'] .rings i { border-color: rgba(var(--neon-c-rgb), 0.32); }
+.reactor[data-state='speaking'] .rings i { border-color: rgba(var(--neon-r-rgb), 0.34); }
+.reactor[data-state='criando_arquivo'] .rings i,
+.reactor[data-state='construindo_arquivo'] .rings i { border-color: rgba(var(--neon-o-rgb), 0.4); }
+.reactor[data-state='speaking'] .r1 { animation-duration: 20s; }
+.reactor[data-state='criando_arquivo'] .r1,
+.reactor[data-state='construindo_arquivo'] .r1 { animation-duration: 13s; }
