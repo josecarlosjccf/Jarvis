@@ -9,6 +9,11 @@ const STATE_META = {
 };
 
 const TICK_COUNT = 44;
+
+function isThinkingBoost(state) {
+  return state === 'thinking' || state === 'searching'
+    || state === 'criando_arquivo' || state === 'construindo_arquivo';
+}
 const WAVE_SAMPLES = 48;
 const TAU = Math.PI * 2;
 
@@ -217,128 +222,137 @@ export class ReactorUI {
     return this.currentRgb.map((v) => Math.round(v));
   }
 
-  /** Núcleo 3D: icosaedro + octaedro wireframe reativos ao áudio. */
+  /** Orbe de partículas: núcleo roxo/rosa choque + partículas orbitais.
+   *  As cores de estado (rgb) aparecem SÓ nos acentos de fala/estado. */
   #drawCore(rgb, energy, spectrum, time) {
     const ctx = this.coreCtx;
     const w = this.coreCanvas.width;
     const h = this.coreCanvas.height;
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const [r, g, b] = rgb;
+    const [sr, sg, sb] = rgb; // cor do estado — só acentos
 
     ctx.clearRect(0, 0, w, h);
 
-    // Estado "pensando"/"consultando" acelera a rotação dos poliedros
-    const isThinking = this.currentState === 'thinking' || this.currentState === 'searching'
-      || this.currentState === 'criando_arquivo' || this.currentState === 'construindo_arquivo';
-    const speedMul = isThinking ? 2.1 : 1;
+    // Núcleo roxo <-> rosa choque: troca de matiz contínua e lenta
+    const hueMix = 0.5 + 0.5 * Math.sin(time * 0.35);
+    const coreR = Math.round(124 + (255 - 124) * hueMix);   // 124 -> 255
+    const coreG = Math.round(58 * (1 - hueMix * 0.75));     // 58 -> ~14
+    const coreB = Math.round(237 * (1 - hueMix * 0.35) + 120 * hueMix * 0.35);
 
-    // 1. Halo ambiente neon suave
-    const haloRadius = 190 + energy * 30;
-    const halo = ctx.createRadialGradient(cx, cy, 20, cx, cy, haloRadius);
-    halo.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.20 + energy * 0.22})`);
-    halo.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${0.07 + energy * 0.08})`);
-    halo.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    const baseR = 120 + energy * 26 + Math.sin(time * 1.7) * 4;
+
+    // 1. Halo profundo roxo/rosa (sempre escuro, nunca neon claro)
+    const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, baseR * 2.6);
+    halo.addColorStop(0, `rgba(${coreR}, ${coreG}, ${coreB}, ${0.34 + energy * 0.3})`);
+    halo.addColorStop(0.45, `rgba(${coreR * 0.6 | 0}, ${coreG}, ${coreB * 0.8 | 0}, ${0.14 + energy * 0.14})`);
+    halo.addColorStop(1, 'rgba(20, 4, 30, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(cx, cy, haloRadius, 0, TAU);
+    ctx.arc(cx, cy, baseR * 2.6, 0, TAU);
     ctx.fill();
 
-    // 2. Icosaedro externo (wireframe 3D)
-    const outerR = 108 + Math.sin(time * 1.3) * 3 + energy * 14;
-    const rotY1 = time * 0.32 * speedMul;
-    const rotX1 = 0.42 + time * 0.18 * speedMul;
-    drawPolyhedron(
-      ctx, ICO_VERTS, ICO_EDGES,
-      Math.cos(rotX1), Math.sin(rotX1),
-      Math.cos(rotY1), Math.sin(rotY1),
-      cx, cy, outerR, rgb, 1, 1.4
-    );
-
-    // 3. Octaedro interno contra-rotativo (camada profunda)
-    const innerR = outerR * 0.52;
-    const rotY2 = -time * 0.55 * speedMul + 1.2;
-    const rotX2 = -0.3 + time * 0.24 * speedMul;
-    drawPolyhedron(
-      ctx, OCT_VERTS, OCT_EDGES,
-      Math.cos(rotX2), Math.sin(rotX2),
-      Math.cos(rotY2), Math.sin(rotY2),
-      cx, cy, innerR, rgb, 0.55, 1.1
-    );
-
-    // 4. Emblema central: hexágono giratório + núcleo pulsante
-    const emblemR = 30 + energy * 9 + Math.sin(time * 2.2) * 2;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(time * 0.5 * speedMul);
-    ctx.beginPath();
-    for (let i = 0; i <= 6; i++) {
-      const a = (i / 6) * TAU;
-      const x = Math.cos(a) * emblemR;
-      const y = Math.sin(a) * emblemR;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    // 2. Esfera de partículas (Fibonacci) — gira no eixo Y, profundidade por alpha
+    if (!this._orbPts) {
+      this._orbPts = [];
+      const N = 130, golden = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < N; i++) {
+        const y = 1 - (i / (N - 1)) * 2;
+        const rad = Math.sqrt(1 - y * y);
+        const th = golden * i;
+        this._orbPts.push({
+          x: Math.cos(th) * rad, y, z: Math.sin(th) * rad,
+          sp: 0.5 + (i % 5) * 0.22, sz: 0.8 + (i % 3) * 0.5
+        });
+      }
     }
-    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.65 + energy * 0.3})`;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
+    const rotY = time * 0.45;
+    const rotX = 0.35 + time * 0.12;
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+    const proj = this._orbPts.map((p) => {
+      // rotação Y
+      let x = p.x * cosY + p.z * sinY;
+      let z = -p.x * sinY + p.z * cosY;
+      // rotação X
+      let y = p.y * cosX - z * sinX;
+      z = p.y * sinX + z * cosX;
+      return { x, y, z, sp: p.sp, sz: p.sz };
+    });
 
-    // Pentágono interno do emblema (contra-rotação)
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(-time * 0.8 * speedMul);
-    ctx.beginPath();
-    for (let i = 0; i <= 5; i++) {
-      const a = (i / 5) * TAU - Math.PI / 2;
-      const x = Math.cos(a) * emblemR * 0.62;
-      const y = Math.sin(a) * emblemR * 0.62;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    // Partículas traseiras primeiro (painter's algorithm)
+    proj.sort((a, b) => a.z - b.z);
+    for (const p of proj) {
+      const px = cx + p.x * baseR * 1.15;
+      const py = cy + p.y * baseR * 1.15;
+      const depth = (p.z + 1) / 2; // 0 fundo -> 1 frente
+      const alpha = 0.12 + depth * 0.75;
+      const size = p.sz * (0.7 + depth * 0.9);
+      // Partículas roxas na frente, rosa choque atrás — mistura por profundidade
+      const pr = Math.round(coreR * 0.55 + 200 * (1 - depth) * hueMix * 0.4);
+      const pg = Math.round(coreG * 0.6 + 40 * (1 - depth));
+      const pb = Math.round(coreB * 0.6 + 90 * (1 - depth));
+      ctx.fillStyle = `rgba(${pr}, ${pg}, ${pb}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, size, 0, TAU);
+      ctx.fill();
     }
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.28 + energy * 0.3})`;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
 
-    // Núcleo pulsante central
-    const corePulse = 4 + energy * 12 + Math.sin(time * 3.4) * (1.5 + energy * 3);
-    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, corePulse * 2.4);
-    coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-    coreGrad.addColorStop(0.4, `rgba(${r}, ${g}, ${b}, 0.8)`);
-    coreGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    // 3. Linhas de energia ligando partículas próximas (amostra)
+    ctx.lineWidth = 0.7;
+    const step = 4;
+    for (let i = 0; i < proj.length; i += step) {
+      for (let j = i + step; j < Math.min(i + step * 3, proj.length); j++) {
+        const a = proj[i], b = proj[j];
+        const dx = (a.x - b.x), dy = (a.y - b.y), dz = (a.z - b.z);
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < 0.09 && (a.z + b.z) > 0) {
+          const alpha = (1 - d2 / 0.09) * 0.16 * ((a.z + b.z) / 2 + 0.5);
+          ctx.strokeStyle = `rgba(${coreR}, ${coreG}, ${coreB}, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(cx + a.x * baseR * 1.15, cy + a.y * baseR * 1.15);
+          ctx.lineTo(cx + b.x * baseR * 1.15, cy + b.y * baseR * 1.15);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 4. Núcleo pulsante central — branco quente -> roxo
+    const pulse = 6 + energy * 14 + Math.sin(time * 3.2) * (2 + energy * 4);
+    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, pulse * 2.6);
+    coreGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    coreGrad.addColorStop(0.35, `rgba(${coreR}, ${coreG}, ${coreB}, 0.85)`);
+    coreGrad.addColorStop(1, `rgba(${coreR}, ${coreG}, ${coreB}, 0)`);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(cx, cy, corePulse * 2.4, 0, TAU);
+    ctx.arc(cx, cy, pulse * 2.6, 0, TAU);
     ctx.fill();
 
-    // 5. Anel de ticks de telemetria ao redor
-    const tickBase = haloRadius * 0.92;
+    // 5. Anel de acento do ESTADO (único lugar onde a cor de fala aparece)
+    const ringR = baseR * 1.32;
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
-    for (let i = 0; i < TICK_COUNT; i++) {
-      const angle = (i / TICK_COUNT) * TAU + time * 0.12;
-      const cosA = Math.cos(angle);
-      const sinA = Math.sin(angle);
+    const segs = 48;
+    const spin = time * (isThinkingBoost(this.currentState) ? 2.4 : 0.7);
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * TAU + spin;
+      const a1 = a0 + TAU / segs * 0.55;
       const bin = spectrum[i % spectrum.length] || 0;
-      const thinkBoost = isThinking ? Math.abs(Math.sin(time * 5 + i)) * 8 : 0;
-      const len = 3 + bin * 30 + thinkBoost;
-
+      const boost = isThinkingBoost(this.currentState) ? Math.abs(Math.sin(time * 5 + i)) * 6 : 0;
+      const rr = ringR + bin * 16 + boost;
       ctx.beginPath();
-      ctx.moveTo(cx + cosA * tickBase, cy + sinA * tickBase);
-      ctx.lineTo(cx + cosA * (tickBase + len), cy + sinA * (tickBase + len));
-      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.30 + bin * 0.6})`;
+      ctx.arc(cx, cy, rr, a0, a1);
+      ctx.strokeStyle = `rgba(${sr}, ${sg}, ${sb}, ${0.35 + bin * 0.55})`;
       ctx.stroke();
     }
 
-    // 6. Micro-partículas orbitais
-    const pCount = 12;
-    for (let i = 0; i < pCount; i++) {
+    // 6. Partículas orbitais externas — cor do estado
+    for (let i = 0; i < 14; i++) {
       const pAngle = time * (0.4 + (i % 3) * 0.16) + i * 0.55;
-      const pDist = haloRadius * 0.82 + (i % 4) * 10 + energy * 14;
+      const pDist = baseR * 1.55 + (i % 4) * 9 + energy * 12;
       const px = cx + Math.cos(pAngle) * pDist;
-      const py = cy + Math.sin(pAngle) * pDist;
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.3 + (i % 2) * 0.35})`;
+      const py = cy + Math.sin(pAngle) * pDist * 0.42; // perspectiva achatada
+      ctx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${0.3 + (i % 2) * 0.35})`;
       ctx.beginPath();
       ctx.arc(px, py, 1.4 + (i % 2) * 0.7, 0, TAU);
       ctx.fill();
