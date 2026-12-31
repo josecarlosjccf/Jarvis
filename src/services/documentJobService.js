@@ -18,6 +18,8 @@ REGRAS DE EXTENSÃO (OBRIGATÓRIAS):
 - NUNCA entregue 1-2 parágrafos nem parágrafos de 1-2 linhas.
 - Tabelas markdown (| Coluna A | Coluna B | na primeira linha, |---|---| na segunda, dados nas linhas seguintes) são OBRIGATÓRIAS em qualquer seção sobre cronograma, comparações, custos, rendimentos, resultados, estatísticas ou dados — não economize. Inclua AO MENOS UMA tabela por seção que envolva dados.
 - Se a seção for Referências, liste as referências no formato ABNT (AUTOR. Título. Local: Editora, ano.) usando as fontes pesquisadas.
+- PROIBIDO incluir seção de Referências, lista de fontes ou "REFERÊNCIAS:" a menos que a seção solicitada seja exatamente Referências.
+- PROIBIDO repetir o título do documento ou criar seções que serão escritas em outras partes do documento — escreva APENAS o corpo da seção indicada.
 - Responda APENAS com o conteúdo da seção em markdown-lite (# apenas se for título, ## para subseções internas). Sem introduções, sem "(continua...)", sem cercas de código envolvendo tudo.
 - Português do Brasil, tom formal/técnico.`;
 
@@ -124,7 +126,13 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
         (isRefs ? 'Use as FONTES PESQUISADAS como base das referências no formato ABNT.\n' : ''),
         { systemPrompt: SECTION_PROMPT, maxTokens: 8192, timeoutMs: 90000 }
       );
-      const body = String(sectionText || '').trim();
+      let body = String(sectionText || '').trim();
+      // Remove vazamento: seção não-referência às vezes termina com seu
+      // próprio bloco "## Referências" / "REFERÊNCIAS:" — corta tudo dali.
+      if (!isRefs && body) {
+        const cut = body.search(/\n#{0,4}\s*refer[eê]ncias|\nREFER[EÊ]NCIAS\s*:?/i);
+        if (cut > 0) body = body.slice(0, cut).trim();
+      }
       if (body) parts.push(`${heading}\n\n${body}`);
     }
     const full = parts.join('\n\n');

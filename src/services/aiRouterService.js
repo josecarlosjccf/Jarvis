@@ -5,10 +5,10 @@ const GROQ_STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
 
 const GROQ_CHAT_MODELS = [
   'openai/gpt-oss-120b',
-  'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant'
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'qwen/qwen3-32b',
+  'qwen/qwen3.8-27b'
 ];
 
 const HF_CHAT_MODELS = [
