@@ -20,8 +20,33 @@ const ramValEl = document.getElementById('ramVal');
 
 let isMicActive = false;
 let backendTimeOffsetMs = 0;
-// Trava do microfone durante criação de arquivo (estado criando_arquivo).
+// Trava do microfone durante criação de arquivo (estado criando/construindo).
 let micLocked = false;
+let jobTimerEl = null;
+let jobTimerInterval = null;
+let jobStartedAt = 0;
+
+function startJobTimer(startedAt) {
+  stopJobTimer();
+  jobStartedAt = startedAt || Date.now();
+  const pill = document.getElementById('statusPill');
+  if (!pill) return;
+  jobTimerEl = document.createElement('span');
+  jobTimerEl.className = 'job-timer';
+  jobTimerEl.style.cssText = 'margin-left:8px;font-size:11px;opacity:.75;font-variant-numeric:tabular-nums;';
+  pill.appendChild(jobTimerEl);
+  const tick = () => {
+    if (!jobTimerEl) return;
+    const s = Math.max(0, Math.floor((Date.now() - jobStartedAt) / 1000));
+    jobTimerEl.textContent = `⏱ ${s}s`;
+  };
+  tick();
+  jobTimerInterval = setInterval(tick, 1000);
+}
+function stopJobTimer() {
+  if (jobTimerInterval) { clearInterval(jobTimerInterval); jobTimerInterval = null; }
+  if (jobTimerEl) { jobTimerEl.remove(); jobTimerEl = null; }
+}
 
 // Modo silencioso: respostas só na legenda (sem áudio/TTS).
 let silentMode = (() => {
@@ -126,15 +151,17 @@ const socketClient = new JarvisSocketClient({
   },
   onJarvisState: (st) => {
     if (!st || typeof st !== 'object') return;
-    if (st.state === 'criando_arquivo') {
+    if (st.state === 'criando_arquivo' || st.state === 'construindo_arquivo') {
       micLocked = true;
       micBtn.classList.add('mic-locked');
-      micHint.textContent = '🔒 Microfone bloqueado — arquivo em criação';
-      reactorUI.setState('criando_arquivo', st.label || 'CRIANDO ARQUIVO...');
+      micHint.textContent = '🔒 Microfone bloqueado — arquivo em construção';
+      reactorUI.setState('construindo_arquivo', st.label || 'CONSTRUINDO ARQUIVO...');
+      startJobTimer(st.startedAt);
       return;
     }
     if (micLocked) {
       micLocked = false;
+      stopJobTimer();
       micBtn.classList.remove('mic-locked');
       micHint.textContent = isMicActive
         ? 'Conversando ao vivo — pode falar naturalmente'

@@ -15,6 +15,7 @@ import sys
 
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.stdin.reconfigure(encoding='utf-8', errors='replace')
 except Exception:
     pass
 
@@ -31,7 +32,7 @@ def norm_opts(opts):
         'tam_pt': float(o.get('tamPt') or o.get('tamanho') or 12),
         'alinhamento': o.get('alinhamento') or 'justify',
         'titulo_alinhamento': o.get('tituloAlinhamento') or 'center',
-        'negrito': o.get('negrito', True),
+        'negrito': o.get('negrito') in (True, 'true', 'True', 1),
         'italico': bool(o.get('italico')),
         'espacamento': float(o.get('espacamento') or 1.15),
         'cor_titulo': str(o.get('corTitulo') or '000000').lstrip('#'),

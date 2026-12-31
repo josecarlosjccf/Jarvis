@@ -182,7 +182,7 @@ export function normOpts(opts = {}) {
     tamPt: Number.isFinite(tam) && tam >= 8 && tam <= 24 ? tam : 12,
     alinhamento,
     tituloAlinhamento,
-    negrito: !truthy(opts.negrito === false) && opts.negrito !== 'false',
+    negrito: truthy(opts.negrito), // corpo NÃO é bold por padrão — só **trechos** e títulos
     italico: truthy(opts.italico),
     espacamento,
     corTitulo,

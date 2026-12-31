@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { parseContentBlocks, normOpts } from '../models/document/contentBlocks.js';
 import { runPython } from './pythonBridge.js';
+import { pesquisarWeb } from './webSearchService.js';
 
 const JOB_TIMEOUT_MS = 120000;
 
@@ -18,6 +19,7 @@ REGRAS DE SINTAXE (markdown-lite):
 
 REGRAS DE CONTEÚDO:
 - Profundidade máxima: desenvolvimento completo, dados concretos, cálculos, premissas explícitas, projeções por ano quando aplicável, tabelas comparativas e referências bibliográficas ao final quando for trabalho acadêmico/pesquisa.
+- DOCUMENTOS LONGOS: escreva o documento INTEIRO sem cortar — se o tema pedir um estudo extenso (ex.: projeções de 10-30 anos), desenvolva TODAS as seções, TODOS os anos/tabelas/gráficos e as referências. NUNCA resuma, NUNCA corte no meio de uma seção e NUNCA escreva "(continua...)".
 - Responda APENAS com o corpo do documento em markdown-lite — sem introduções como "Aqui está", sem comentários, sem cercas de código envolvendo tudo.
 - Português do Brasil, tom formal/técnico conforme o tema.`;
 
@@ -32,11 +34,28 @@ REGRAS DE CONTEÚDO:
 export function createDocumentJobService({ workspace, documentModel, hub, aiRouter }) {
   const activeJobs = new Set();
 
-  const broadcastState = (state, label) => {
+  const broadcastState = (state, label, extra = {}) => {
     try {
-      hub?.broadcast({ type: 'jarvis_state', state, label: label || '' });
+      hub?.broadcast({ type: 'jarvis_state', state, label: label || '', ...extra });
     } catch { /* sem clientes */ }
   };
+
+  /** Pesquisa web rápida para embasar o documento com fontes reais. */
+  async function gatherSources({ title, content }) {
+    const query = String(title || content || '').slice(0, 120).trim();
+    if (!query) return '';
+    try {
+      const res = await pesquisarWeb(query);
+      const results = Array.isArray(res?.results) ? res.results.slice(0, 5) : [];
+      if (!results.length) return '';
+      const lines = results.map((r, i) =>
+        `${i + 1}. ${r.title || ''} — ${r.url || ''}\n   ${String(r.snippet || '').slice(0, 220)}`
+      );
+      return `\n\nFONTES PESQUISADAS NA INTERNET (use como base e cite ao final):\n${lines.join('\n')}`;
+    } catch {
+      return '';
+    }
+  }
 
   const resolveFinalPath = ({ filename, folder = '', format = '' }) => {
     let effectiveFilename = filename;
@@ -53,6 +72,10 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
     const looksComplete = brief.length > 900 && /#{1,3}\s|\|.*\||```grafico/.test(brief);
     if (looksComplete) return { text: brief, engine: 'provided' };
 
+    // Pesquisa fontes na web antes de redigir (estudos/pesquisas saem
+    // muito melhores com dados reais citados).
+    const sources = await gatherSources({ title, content: brief });
+
     const prompt = [
       `Crie o documento "${title || filename}" (${format === 'pdf' ? 'PDF' : 'DOCX'}).`,
       `Arquivo: ${filename}`,
@@ -62,13 +85,14 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       'CONTEÚDO SOLICITADO / IDEIA DO USUÁRIO:',
       brief || '(sem briefing — desenvolva o tema do título com profundidade)',
       '',
-      'Escreva o documento completo agora.'
+      'Escreva o documento completo agora.',
+      sources
     ].filter(Boolean).join('\n');
 
     const { text } = await aiRouter.generatePlainText(prompt, {
       systemPrompt: DOC_WRITER_PROMPT,
-      maxTokens: 16384,
-      timeoutMs: 90000
+      maxTokens: 32768,
+      timeoutMs: 110000
     });
     return { text: String(text || '').trim() || brief, engine: 'llm' };
   }
@@ -76,7 +100,7 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
   async function runJob(job) {
     const { filename, content, folder, format, title, opts, charts } = job;
     try {
-      broadcastState('criando_arquivo', 'Criando arquivo...');
+      broadcastState('construindo_arquivo', 'Construindo arquivo...', { startedAt: Date.now() });
 
       const { text: body, engine } = await generateContent({ filename, title, format, content, opts });
       if (!body) throw new Error('Nenhum conteúdo gerado para o documento.');
@@ -191,7 +215,7 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
         action: 'criar_documento',
         pending: true,
         filename,
-        message: 'Entendido — estou elaborando o arquivo com calma agora. Te aviso por voz assim que ficar pronto.'
+        message: 'Entendido — vou pesquisar as fontes, montar o documento com calma e te aviso por voz. Isso pode levar até uns 30 segundos.'
       };
     },
 
