@@ -1,22 +1,22 @@
 /* Canais RGB animados — toda a UI deriva devagarinho dentro da paleta */
-@property --nr { syntax: '<number>'; inherits: true; initial-value: 168; }
-@property --ng { syntax: '<number>'; inherits: true; initial-value: 85; }
-@property --nb { syntax: '<number>'; inherits: true; initial-value: 247; }
-@property --mr { syntax: '<number>'; inherits: true; initial-value: 236; }
-@property --mg { syntax: '<number>'; inherits: true; initial-value: 72; }
-@property --mb { syntax: '<number>'; inherits: true; initial-value: 153; }
+@property --nr { syntax: '<number>'; inherits: true; initial-value: 34; }
+@property --ng { syntax: '<number>'; inherits: true; initial-value: 211; }
+@property --nb { syntax: '<number>'; inherits: true; initial-value: 238; }
+@property --mr { syntax: '<number>'; inherits: true; initial-value: 59; }
+@property --mg { syntax: '<number>'; inherits: true; initial-value: 130; }
+@property --mb { syntax: '<number>'; inherits: true; initial-value: 246; }
 
 :root {
-  --bg-void: #020206;
-  --bg-night: #05030b;
-  --bg-abissal: #010104;
+  --bg-void: #010409;
+  --bg-night: #020610;
+  --bg-abissal: #000308;
 
-  /* Neon — tema Orquídea (violeta/magenta) — deriva de cor contínua */
-  --nr: 168; --ng: 85; --nb: 247;   /* violeta */
-  --mr: 236; --mg: 72; --mb: 153;   /* magenta */
-  --neon-violet: #a855f7;
-  --neon-magenta: #ec4899;
-  --neon-rose: #f472b6;
+  /* Neon — tema Núcleo Ciano (ciano -> azul elétrico) — deriva de cor contínua */
+  --nr: 34; --ng: 211; --nb: 238;    /* ciano neon */
+  --mr: 59; --mg: 130; --mb: 246;    /* azul elétrico */
+  --neon-violet: #38bdf8;
+  --neon-magenta: #6366f1;
+  --neon-rose: #67e8f9;
   --neon-emerald: #34d399;
   --neon-amber: #fbbf24;
   --neon-cyan: #22d3ee;
@@ -27,36 +27,38 @@
   /* Liquid Glass Ultra-Dark — translúcido */
   --glass-bg: linear-gradient(
     140deg,
-    rgba(255, 255, 255, 0.045) 0%,
-    rgba(var(--neon-rgb), 0.045) 45%,
-    rgba(1, 1, 4, 0.30) 100%
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(var(--neon-rgb), 0.06) 45%,
+    rgba(1, 4, 10, 0.32) 100%
   );
   --glass-panel-bg: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.025) 0%,
-    rgba(76, 29, 149, 0.08) 42%,
-    rgba(1, 0, 4, 0.42) 100%
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(8, 145, 178, 0.09) 42%,
+    rgba(1, 3, 8, 0.45) 100%
   );
-  --glass-border: rgba(var(--neon-rgb), 0.18);
-  --glass-border-strong: rgba(var(--neon-rgb), 0.34);
-  --glass-highlight: rgba(255, 255, 255, 0.20);
+  --glass-border: rgba(var(--neon-rgb), 0.20);
+  --glass-border-strong: rgba(var(--neon-rgb), 0.38);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -10px 24px rgba(0, 8, 16, 0.35);
   --speak-energy: 0;
 
   /* Paleta de estados */
-  --color-standby: #a78bfa;
+  --color-standby: #22d3ee;
   --color-listening: #34d399;
   --color-thinking: #fbbf24;
-  --color-searching: #22d3ee;
-  --color-speaking: #f472b6;
+  --color-searching: #38bdf8;
+  --color-speaking: #e879f9;
   --active-color: var(--color-standby);
-  --active-rgb: 167, 139, 250;
+  --active-rgb: 34, 211, 238;
 
-  --text-main: #f3edff;
-  --text-muted: #8d7fb0;
+  --text-main: #eef7ff;
+  --text-muted: #7d9db5;
   --red: #ff4d6d;
 
-  --radius-sm: 6px;
-  --radius-md: 12px;
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
   --radius-pill: 999px;
 }
 
@@ -70,9 +72,9 @@ html,
 body {
   height: 100%;
   background:
-    radial-gradient(1200px 800px at 24% 36%, rgba(var(--neon-rgb), 0.16) 0%, transparent 62%),
-    radial-gradient(1000px 700px at 76% 84%, rgba(var(--neon2-rgb), 0.10) 0%, transparent 58%),
-    radial-gradient(900px 620px at 58% 10%, rgba(34, 211, 238, 0.06) 0%, transparent 55%),
+    radial-gradient(1200px 800px at 24% 36%, rgba(var(--neon-rgb), 0.20) 0%, transparent 62%),
+    radial-gradient(1000px 700px at 76% 84%, rgba(var(--neon2-rgb), 0.14) 0%, transparent 58%),
+    radial-gradient(900px 620px at 58% 10%, rgba(56, 189, 248, 0.08) 0%, transparent 55%),
     radial-gradient(circle at 44% 46%, var(--bg-night) 0%, var(--bg-abissal) 78%);
   background-attachment: fixed;
   color: var(--text-main);
@@ -89,8 +91,8 @@ body {
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   border: 1px solid var(--glass-border);
   box-shadow:
-    0 22px 60px rgba(0, 0, 0, 0.62),
-    0 0 34px rgba(var(--neon-rgb), 0.10),
+    0 22px 60px rgba(0, 4, 12, 0.62),
+    0 0 34px rgba(var(--neon-rgb), 0.12),
     inset 0 1px 0 var(--glass-highlight),
     inset 0 -1px 1px rgba(var(--neon-rgb), 0.10),
     inset 1px 0 0 rgba(255, 255, 255, 0.05),
@@ -149,7 +151,7 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 42% 48%, transparent 40%, rgba(2, 0, 8, 0.62) 76%, rgba(0, 0, 4, 0.95) 100%);
+    radial-gradient(circle at 42% 48%, transparent 40%, rgba(1, 4, 12, 0.62) 76%, rgba(0, 3, 8, 0.95) 100%);
 }
 
 .hud-scanline {
@@ -170,13 +172,13 @@ body {
   100% { top: 104%; opacity: 0; }
 }
 
-/* Deriva lenta de cor (64s): ciano -> violeta -> magenta -> azul -> esmeralda */
+/* Deriva lenta de cor (64s): ciano -> azul elétrico -> ciano gelo -> azure -> deep cyan */
 @keyframes neonDrift {
-  0%, 100% { --nr: 34;  --ng: 211; --nb: 238; --mr: 96;  --mg: 165; --mb: 250; }
-  20%      { --nr: 167; --ng: 139; --nb: 250; --mr: 217; --mg: 70;  --mb: 239; }
-  40%      { --nr: 236; --ng: 72;  --nb: 153; --mr: 59;  --mg: 130; --mb: 246; }
-  60%      { --nr: 59;  --ng: 130; --nb: 246; --mr: 52;  --mg: 211; --mb: 153; }
-  80%      { --nr: 52;  --ng: 211; --nb: 153; --mr: 34;  --mg: 211; --mb: 238; }
+  0%, 100% { --nr: 34;  --ng: 211; --nb: 238; --mr: 59;  --mg: 130; --mb: 246; }
+  20%      { --nr: 0;   --ng: 229; --nb: 255; --mr: 99;  --mg: 102; --mb: 241; }
+  40%      { --nr: 56;  --ng: 189; --nb: 248; --mr: 79;  --mg: 70;  --mb: 229; }
+  60%      { --nr: 6;   --ng: 182; --nb: 212; --mr: 37;  --mg: 99;  --mb: 235; }
+  80%      { --nr: 125; --ng: 211; --nb: 252; --mr: 14;  --mg: 165; --mb: 233; }
 }
 
 /* ---------- Frufru: brilhos e vida extra ---------- */

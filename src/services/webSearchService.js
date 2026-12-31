@@ -184,6 +184,28 @@ export async function pesquisarWeb(query) {
     return { ...cached.data, cached: true };
   }
 
+  // Motor primário: script Python dedicado (web_search.py) faz TODAS as
+  // chamadas de API (DuckDuckGo instant+HTML, Google News RSS, Wikipedia).
+  // Se Python/deps falharem, cai no pipeline JS abaixo.
+  try {
+    const { runPython } = await import('./pythonBridge.js');
+    const py = await runPython('web_search.py', { query: normalized }, { timeoutMs: 30000 });
+    if (py?.ok && Array.isArray(py.results) && py.results.length > 0) {
+      const payload = {
+        success: true,
+        action: 'pesquisar_web',
+        query: normalized,
+        results: py.results,
+        message: `Encontrados ${py.results.length} resultado(s) para "${normalized}".`,
+        engine: 'python-web'
+      };
+      searchCache.set(cacheKey, { ts: Date.now(), data: payload });
+      return { ...payload, cached: false };
+    }
+  } catch {
+    // segue para o pipeline JS
+  }
+
   let combined = [];
 
   if (isNewsIntent(normalized)) {
@@ -250,6 +272,28 @@ export async function lerPaginaWeb(targetUrl) {
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
     return { ...cached.data, cached: true };
+  }
+
+  // Motor primário: fetch + extração 100% em Python (fetch_page.py faz a
+  // chamada HTTP e o trafilatura extrai o artigo). Fallbacks abaixo mantidos.
+  try {
+    const { runPython } = await import('./pythonBridge.js');
+    const py = await runPython('fetch_page.py', { url }, { timeoutMs: 30000 });
+    if (py?.ok && py.content) {
+      const payload = {
+        success: true,
+        action: 'ler_pagina_web',
+        url,
+        title: py.title || '',
+        content: py.content,
+        message: `Conteúdo extraído de "${py.title || url}".`,
+        engine: 'python-fetch-page'
+      };
+      searchCache.set(cacheKey, { ts: Date.now(), data: payload });
+      return { ...payload, cached: false };
+    }
+  } catch {
+    // segue para os fallbacks JS
   }
 
   const res = await fetch(url, {

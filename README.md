@@ -40,9 +40,11 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 ### 🐍 Python — onde ele atua (e onde não atua)
 | Recurso | Script | Lib | Ganho real |
 |---|---|---|---|
-| `ler_pagina_web` | `extract_page.py` | trafilatura | Extrai o artigo principal sem menus/banners — respostas mais limpas |
-| Upload PDF/DOCX | `extract_document.py` | pypdf, python-docx | Texto local → menos tokens; tabelas DOCX incluídas |
-| `calcular` | `calc_engine.py` | `ast` (stdlib) | Funções científicas: `sen/cos/tan`, `ln/log`, `fatorial`, `perm/comb`, constantes `pi/e` — sem `eval` |
+| `pesquisar_web` | `web_search.py` | DuckDuckGo (instant+HTML), Google News RSS, Wikipedia — **todas as chamadas de API em Python** | Pipeline de busca completo fora do JS |
+| `ler_pagina_web` | `fetch_page.py` | urllib + trafilatura | Fetch HTTP + extração do artigo principal num único script |
+| `consultar_clima` | `weather_api.py` | Open-Meteo (geocoding + previsão) | Chamada de API + parsing WMO→pt-BR em Python, resultado JSON pronto |
+| Upload PDF/DOCX/CSV/etc | `document_parser.py` | pypdf, python-docx, csv/json/html stdlib | Parsing/normalização de documentos em módulo dedicado |
+| `calcular` (complexo) | `calc_engine.py` | `ast` (stdlib) | Funções científicas: `sen/cos/tan`, `ln/log`, `fatorial`, `perm/comb`, constantes `pi/e` — sem `eval`; primário p/ expressões com funções |
 | `processar_clipboard` (traduzir) | `translate_offline.py` | argostranslate | Tradução **offline** pt↔en/es; fallback pro LLM se par ausente |
 | STT do modo fallback | `audio_denoise.py` | noisereduce | Denoise no PCM antes do Groq — transcrição melhor com ruído |
 
@@ -50,8 +52,10 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 > 📦 **Auto-instalação:** `Iniciar_JARVIS.bat`/`.sh` instalam `python/jarvis_ai/requirements.txt` + pacotes de idioma Argos na primeira execução (marker `.deps_ready`).
 
 ### 🎨 Interface (Liquid Glass Ultra-Dark Neon)
-* Fundo `#020206`–`#05030b` com **aurora/orbes pulsantes** e deriva de cor lenta (**64s**: ciano → violeta → magenta → azul → esmeralda) via `@property`.
-* Vidro com `blur(28px) saturate(160%)`, bordas 1px especulares e reflexos internos.
+* Fundo `#010409`–`#020610` com **aurora/orbes pulsantes** e deriva de cor lenta (**64s**: ciano → azul elétrico → ciano gelo → azure) via `@property`.
+* **Glassmorphism:** botões e painéis com blur, bordas arredondadas suaves (`8–22px`), sombras internas (`--glass-inset`) e base ciano neon que fica **elétrica** no hover.
+* **Painéis de informação** semi-transparentes em **grade responsiva** (`auto-fit minmax`).
+* **Abertura de janelas** (widget de clima, alerta de timer) com transição `ease-in-out` mais lenta (~1s).
 * **Núcleo 3D wireframe:** icosaedro + octaedro contra-rotativos + emblema hexagonal/pentagonal + anel de ticks e partículas orbitais reativas ao áudio — `pronto` pulso lento, `ouvindo` ondas do mic, `pensando`/`consultando` giro acelerado + radar, `falando` vibrato.
 * Legendas fixas em 2 linhas (última fala de cada um), sem esticar a página.
 
@@ -64,11 +68,14 @@ Assistente pessoal/
 ├── server.js                  # Bootstrap Express + WebSocket
 ├── Iniciar_JARVIS.bat/.sh     # Boot + auto-install deps Node E Python
 ├── python/jarvis_ai/          # Núcleo Python de IA (scripts JSON stdin→stdout)
-│   ├── extract_page.py        #   trafilatura — artigo principal de páginas
-│   ├── extract_document.py    #   pypdf/python-docx — texto de PDF/DOCX
+│   ├── web_search.py          #   DuckDuckGo+News RSS+Wikipedia — buscas web
+│   ├── fetch_page.py          #   urllib+trafilatura — fetch+extração de página
+│   ├── weather_api.py         #   Open-Meteo — clima estruturado em JSON
+│   ├── document_parser.py     #   pdf/docx/csv/json/html/txt — parsing de docs
 │   ├── calc_engine.py         #   calculadora AST (funções científicas)
 │   ├── audio_denoise.py       #   noisereduce — PCM p/ STT do fallback
 │   ├── translate_offline.py   #   argostranslate — tradução offline
+│   ├── extract_page.py        #   trafilatura — fallback de extração p/ HTML já baixado
 │   └── requirements.txt       #   deps (auto-install nos scripts de boot)
 ├── JARVIS_Server/config/appsConfig.js  # apps, sites, BROWSERS, aliases de janela
 ├── JARVIS_Server/{memory,timers,logs}/ # dados internos (gitignored)

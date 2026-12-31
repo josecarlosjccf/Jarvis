@@ -1,5 +1,6 @@
 import { getBrasiliaNow } from '../services/timeSyncService.js';
 import { httpAgent } from '../services/httpDispatcher.js';
+import { runPython } from '../services/pythonBridge.js';
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -102,6 +103,26 @@ export class WeatherModel {
     const cached = cache.get(cacheKey);
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       return { ...cached.data, cached: true };
+    }
+
+    // Motor primário: weather_api.py faz geocoding + previsão (Open-Meteo)
+    // e retorna o resultado já estruturado. Fallback: pipeline JS abaixo.
+    try {
+      const py = await runPython('weather_api.py', { city: targetCity }, { timeoutMs: 25000 });
+      if (py?.ok && py.success) {
+        const result = { ...py };
+        delete result.ok;
+        delete result.engine;
+        result.fetchedAt = result.fetchedAt || getBrasiliaNow().isoSaoPaulo;
+        cache.set(cacheKey, { ts: Date.now(), data: result });
+        if (cache.size > 40) {
+          const oldest = cache.keys().next().value;
+          cache.delete(oldest);
+        }
+        return { ...result, cached: false };
+      }
+    } catch {
+      // segue para o pipeline JS
     }
 
     const geo = await geocodeCity(targetCity);

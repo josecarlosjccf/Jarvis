@@ -151,24 +151,46 @@ export function createToolExecutor({
       /* ---------- Microfuncionalidades ---------- */
       case 'calcular': {
         const expr = args.expressao ?? args.expr ?? args.conta ?? args.query;
-        try {
-          return calcularExpressao(expr);
-        } catch (jsErr) {
-          // Fallback Python (AST + funções científicas extras: trigonometria,
-          // logaritmos, fatorial, permutação etc.). Se falhar, retorna o erro JS.
-          const py = await runPython('calc_engine.py', { expr }, { timeoutMs: 15000 });
+        const exprStr = String(expr ?? '');
+        // Cálculos complexos (funções, constantes, letras) vão para o motor
+        // Python dedicado (calc_engine.py, AST-safe). Aritmética pura usa o
+        // avaliador JS síncrono — mais rápido. Fallback cruzado nos dois.
+        const isComplex = /[a-zA-Z]/.test(exprStr);
+        const pyFirst = isComplex;
+        const tryPython = async () => {
+          const py = await runPython('calc_engine.py', { expr: exprStr }, { timeoutMs: 15000 });
           if (py?.ok && typeof py.result === 'number') {
             return {
               success: true,
               action: 'calcular',
-              expression: String(expr),
+              expression: exprStr,
               result: py.result,
-              message: `${expr} = ${py.result}`,
+              message: `${exprStr} = ${py.result}`,
               engine: 'python'
             };
           }
-          throw jsErr;
-        }
+          return null;
+        };
+        const tryJs = () => {
+          try {
+            const r = calcularExpressao(expr);
+            return {
+              success: true,
+              action: 'calcular',
+              expression: exprStr,
+              result: r,
+              message: `${exprStr} = ${r}`,
+              engine: 'js'
+            };
+          } catch {
+            return null;
+          }
+        };
+        const first = pyFirst ? await tryPython() : tryJs();
+        if (first) return first;
+        const second = pyFirst ? tryJs() : await tryPython();
+        if (second) return second;
+        throw new Error(`Não foi possível calcular: ${exprStr}`);
       }
 
       case 'hora_em': {

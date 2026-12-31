@@ -70,15 +70,16 @@ export function validateUploadBatch(files) {
 const truncateText = (t) => (t.length > 60000 ? t.slice(0, 60000) + '\n...[truncado]' : t);
 
 /**
- * Extrai texto via Python (pypdf/python-docx) gravando o upload em arquivo
- * temporário. Retorna { text, scanned } ou null se Python indisponível/falhar.
+ * Parsing de documentos 100% em Python (document_parser.py): pdf, docx, csv,
+ * json, html, txt — grava o upload em temp e devolve texto estruturado.
+ * Retorna { text, scanned } ou null se Python indisponível/falhar.
  */
 async function extractDocumentWithPython(file, kind) {
   const safeName = path.basename(file.originalname || 'upload').replace(/[^\w.\-]+/g, '_');
   const tmpPath = path.join(os.tmpdir(), `jarvis_extract_${Date.now()}_${safeName}`);
   try {
     await fs.promises.writeFile(tmpPath, file.buffer);
-    const res = await runPython('extract_document.py', { path: tmpPath, kind }, { timeoutMs: 45000 });
+    const res = await runPython('document_parser.py', { path: tmpPath, kind }, { timeoutMs: 45000 });
     if (!res?.ok) return null;
     return { text: res.text || '', scanned: Boolean(res.scanned) };
   } catch {
@@ -127,6 +128,9 @@ export async function processUploadedFiles(files) {
         });
       }
     } else if (info.kind === 'csv') {
+      // Parsing estruturado em Python (cabeçalhos + amostra de linhas);
+      // fallback: texto bruto do buffer.
+      const pyCsv = await extractDocumentWithPython(file, 'csv');
       const raw = file.buffer.toString('utf8');
       processed.push({
         name: file.originalname,
@@ -134,7 +138,7 @@ export async function processUploadedFiles(files) {
         mimeType: 'text/csv',
         size: file.size,
         base64: null,
-        extractedText: raw.length > 60000 ? raw.slice(0, 60000) + '\n...[truncado]' : raw
+        extractedText: truncateText(pyCsv?.text || raw)
       });
     } else if (info.kind === 'docx') {
       // Python (python-docx) primeiro — extrai também tabelas; mammoth é fallback.
