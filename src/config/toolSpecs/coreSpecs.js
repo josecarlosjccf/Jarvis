@@ -237,7 +237,8 @@ export const CORE_TOOL_SPECS = [
       },
       content: {
         type: 'string',
-        description: 'Conteúdo do documento. Use # Título, ## Subtítulo, - item de lista e **negrito**.'
+        description:
+          'Conteúdo do documento em markdown-lite: # Título, ## Subtítulo, - item, 1. numerado, **negrito**, | tabela | markdown |, > citação, :::destaque ... ::: e blocos ```grafico {"type":"bar|line|pie|scatter","title":"...","labels":[...],"values":[...]} para gráficos matplotlib 300 DPI. Resumos padrão: texto corrido de 10-15 linhas; use tópicos só se o usuário pedir "em tópicos"/"curto"/"bem resumido".'
       },
       folder: {
         type: 'string',
@@ -282,10 +283,6 @@ export const CORE_TOOL_SPECS = [
       incluirSumario: {
         type: 'boolean',
         description: 'true para incluir sumário automático dos títulos (padrão false).'
-      },
-      graficos: {
-        type: 'array',
-        description: 'Gráficos a gerar via Python/matplotlib. Cada item: {"type":"bar|line|pie|scatter","title":"...","labels":["..."],"values":[1,2],"values2":[...] (opcional, séries),"x":[...] (scatter),"y":[...] (scatter)}.'
       }
     },
     required: ['filename', 'content']
