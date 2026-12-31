@@ -38,11 +38,22 @@ export class AudioIO {
     // Portão de ruído adaptativo: só envia áudio ao servidor quando há voz.
     // O limiar segue o piso de ruído ambiente (ventilador, teclado) — evita
     // transcrição alucinada de silêncio/ruído sem bloquear fala baixa.
+    // No celular (mic externo, ambiente aberto) o portão é bem mais rigoroso:
+    // limiar mais alto, piso de ruído sobe mais rápido e ganho menor p/ não
+    // amplificar ruído distante — foca na voz próxima ao microfone.
+    this.isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(
+      navigator.userAgent || ''
+    );
     this.micNoiseFloor = 0.002;    // estimativa do ruído de fundo (RMS)
     this.micGateHangover = 0;      // chunks de cauda após a fala (32ms cada)
-    this.micGateHoldover = 9;      // ~290ms de cauda para não cortar palavras
+    this.micGateHoldover = this.isMobile ? 6 : 9; // ~190ms cauda no celular
     this.micPreBuffer = [];        // ~320ms de áudio pré-fala (início da frase)
     this.micPreBufferMax = 10;
+    // Parâmetros do portão por plataforma
+    this.gateFloorMul = this.isMobile ? 3.0 : 2.0;
+    this.gateMin = this.isMobile ? 0.006 : 0.0025;
+    this.gateMax = this.isMobile ? 0.03 : 0.015;
+    this.floorAttack = this.isMobile ? 0.08 : 0.03; // piso sobe rápido no mobile
   }
 
   ensurePlaybackContext() {
@@ -91,7 +102,9 @@ export class AudioIO {
     // Ganho leve (~+3dB) para captura em volume normal sem precisar falar alto.
     // O pipeline float32 + AGC absorve picos; o worklet clampa no Int16.
     this.micGain = this.captureCtx.createGain();
-    this.micGain.gain.value = 1.4;
+    // Celular: ganho menor — AGC+navegador já amplificam; ganho extra só
+    // inflaria o ruído ambiente junto com a voz.
+    this.micGain.gain.value = this.isMobile ? 1.1 : 1.4;
 
     this.micAnalyser = this.captureCtx.createAnalyser();
     this.micAnalyser.fftSize = 128;
@@ -102,14 +115,18 @@ export class AudioIO {
       const { pcmBuffer, rms } = event.data;
       this.micLevel = Math.min(1, rms * 6.0);
 
-      // Noise gate permissivo: limiar baixo — a fala passa sempre, só
-      // silêncio/ruído estável prolongado é bloqueado.
-      const threshold = Math.max(0.0025, Math.min(0.015, this.micNoiseFloor * 2));
+      // Noise gate: limiar segue o piso de ruído ambiente. No celular o
+      // piso sobe mais rápido (ataque) para ruído contínuo abrir o portão,
+      // e o limiar mínimo/máximo é mais alto — ignora conversas e barulho
+      // distantes, deixando passar só a voz próxima ao microfone.
+      const threshold = Math.max(this.gateMin, Math.min(this.gateMax, this.micNoiseFloor * this.gateFloorMul));
       const voiceActive = rms >= threshold;
       const speechJustStarted = voiceActive && this.micGateHangover === 0;
       if (!voiceActive) {
-        // chunk de ruído/silêncio: atualiza o piso de ruído devagar
-        this.micNoiseFloor = this.micNoiseFloor * 0.97 + rms * 0.03;
+        // chunk de ruído/silêncio: atualiza o piso de ruído.
+        // Mobile usa ataque maior -> ambiente barulhento sobe o piso rápido
+        // e o limiar acompanha, bloqueando ruído que se torna "novo normal".
+        this.micNoiseFloor = this.micNoiseFloor * (1 - this.floorAttack) + rms * this.floorAttack;
       } else if (this.micGateHangover === 0) {
         // ataque de fala: não deixa o piso subir com a própria voz
         this.micNoiseFloor = Math.max(0.0015, this.micNoiseFloor * 0.995);
