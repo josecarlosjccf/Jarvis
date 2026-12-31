@@ -20,6 +20,8 @@ const ramValEl = document.getElementById('ramVal');
 
 let isMicActive = false;
 let backendTimeOffsetMs = 0;
+// Trava do microfone durante criação de arquivo (estado criando_arquivo).
+let micLocked = false;
 
 // Modo silencioso: respostas só na legenda (sem áudio/TTS).
 let silentMode = (() => {
@@ -53,6 +55,8 @@ const timerAlert = new TimerAlert();
 
 const audioIO = new AudioIO({
   onMicChunk: (pcmBuffer) => {
+    // Microfone bloqueado durante criação de arquivo — nada é enviado.
+    if (micLocked) return;
     // PTT: no modo push-to-talk, só envia áudio enquanto ESPAÇO está segurado.
     if (pttMode && !pttSpaceDown) return;
     if (socketClient.isOpen() && isMicActive) {
@@ -68,6 +72,7 @@ const audioIO = new AudioIO({
   },
   onSpeakingStateChange: (isSpeaking) => {
     hwTelemetryEl?.classList.toggle('speaking', isSpeaking);
+    if (micLocked && !isSpeaking) return; // preserva CRIANDO ARQUIVO...
     if (isSpeaking) {
       reactorUI.setState('speaking');
     } else if (isMicActive) {
@@ -115,12 +120,31 @@ const socketClient = new JarvisSocketClient({
     reactorUI.setState('listening');
   },
   onAction: (action) => {
-    reactorUI.setState('thinking', 'PENSANDO');
+    if (!micLocked) reactorUI.setState('thinking', 'PENSANDO');
     workspacePanel.addAction(action);
     workspacePanel.loadWorkspaceFiles();
   },
+  onJarvisState: (st) => {
+    if (!st || typeof st !== 'object') return;
+    if (st.state === 'criando_arquivo') {
+      micLocked = true;
+      micBtn.classList.add('mic-locked');
+      micHint.textContent = '🔒 Microfone bloqueado — arquivo em criação';
+      reactorUI.setState('criando_arquivo', st.label || 'CRIANDO ARQUIVO...');
+      return;
+    }
+    if (micLocked) {
+      micLocked = false;
+      micBtn.classList.remove('mic-locked');
+      micHint.textContent = isMicActive
+        ? 'Conversando ao vivo — pode falar naturalmente'
+        : 'Toque para falar com o J.A.R.V.I.S.';
+      // 'falando' -> núcleo mostra FALANDO; demais -> volta ao normal.
+      reactorUI.setState(st.state === 'falando' ? 'speaking' : (isMicActive ? 'listening' : 'standby'), st.label || null);
+    }
+  },
   onSearching: () => {
-    reactorUI.setState('searching', 'CONSULTANDO REDE...');
+    if (!micLocked) reactorUI.setState('searching', 'CONSULTANDO REDE...');
   },
   onTelemetry: (telemetry) => {
     renderHardwareTelemetry(telemetry);
@@ -246,7 +270,7 @@ function isEditableTarget(el) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.repeat || isEditableTarget(e.target)) return;
+  if (e.code !== 'Space' || e.repeat || isEditableTarget(e.target) || micLocked) return;
   e.preventDefault();
   pttSpaceDown = true;
   pttDownTs = Date.now();

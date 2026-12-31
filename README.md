@@ -38,6 +38,7 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 * **Documentos:** `.txt .md .csv .json .html .pdf .docx` reais em `JARVIS_Workspace/` — PDF/DOCX têm texto extraído localmente via Python (pypdf/python-docx), economizando tokens; PDF escaneado cai no multimodal do Gemini.
 * **Geração DOCX/PDF limpa:** sem cabeçalho/rodapé com "Gerado por Jarvis" ou data — o documento começa direto no conteúdo. Padrão: Arial 12pt, títulos pretos centralizados (`keepNext`), corpo justificado (espaçamento 1.15), margens 2.5cm (DOCX) / 56pt (PDF), numeração de página discreta (PDF, exceto capa). Opcionais: `fonte`, `tamanho`, `alinhamento`, `tituloAlinhamento`, `espacamento`, `corTitulo`, `incluirCapa`, `incluirSumario`. Tabelas markdown com bordas + `cantSplit`, citações `>` recuadas, caixas `:::destaque` e gráficos ```` ```grafico ```` (matplotlib 300 DPI) embutidos.
 * **Abertura de arquivos locais:** "abre o relatório.pdf" resolve o nome em `JARVIS_Workspace/` (match exato/parcial, case-insensitive) ou caminho permitido → abre no app padrão do SO (`start`/`xdg-open`). Arquivo inexistente vira aviso por voz — **nunca** cai na busca do Google.
+* **Criação assíncrona de documentos:** `criar_documento` retorna ACK na hora ("vou elaborar com calma") → backend redige o conteúdo completo via LLM de texto (Gemini `generatePlainText`, `max_tokens` alto, fallback Groq/HF) → `document_builder.py` monta DOCX (python-docx) ou PDF (fpdf2 + Arial TTF) com tabelas, citações, caixas de destaque e gráficos matplotlib 300 DPI → evento `jarvis_state` + fala proativa avisando que ficou pronto. Durante `criando_arquivo` o **microfone fica bloqueado** (sem barge-in) e o núcleo mostra estado âmbar `#ffb000` com cadeado 🔒 no botão.
 
 ### 🐍 Python — onde ele atua (e onde não atua)
 | Recurso | Script | Lib | Ganho real |
@@ -50,6 +51,7 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 | `processar_clipboard` (traduzir) | `translate_offline.py` | argostranslate | Tradução **offline** pt↔en/es; fallback pro LLM se par ausente |
 | STT do modo fallback | `audio_denoise.py` | noisereduce | Denoise no PCM antes do Groq — transcrição melhor com ruído |
 | Gráficos em DOCX/PDF | `chart_generator.py` | matplotlib (+pandas) | Barras/linhas/pizza/dispersão em **300 DPI**, `bbox_inches="tight"`, fundo branco, rótulos pt-BR, cores sóbrias — embutidos com aspect ratio preservado |
+| Montagem DOCX/PDF | `document_builder.py` | python-docx + fpdf2 | Recebe blocos JSON do Node e monta o arquivo final: Arial 12, títulos pretos/centralizados, corpo justificado, capa/sumário, tabelas, citações, destaques e gráficos inline |
 
 > ⚠️ **Tudo tem fallback:** se Python ou as deps não existirem, o `pythonBridge.js` retorna `null` e o fluxo JS original assume. O servidor nunca depende do Python.
 > 📦 **Auto-instalação:** `Iniciar_JARVIS.bat`/`.sh` instalam `python/jarvis_ai/requirements.txt` + pacotes de idioma Argos na primeira execução (marker `.deps_ready`).
@@ -80,6 +82,7 @@ Assistente pessoal/
 │   ├── translate_offline.py   #   argostranslate — tradução offline
 │   ├── extract_page.py        #   trafilatura — fallback de extração p/ HTML já baixado
 │   ├── chart_generator.py     #   matplotlib — gráficos 300 DPI p/ DOCX/PDF
+│   ├── document_builder.py    #   python-docx+fpdf2 — monta DOCX/PDF dos blocos JSON
 │   └── requirements.txt       #   deps (auto-install nos scripts de boot)
 ├── JARVIS_Server/config/appsConfig.js  # apps, sites, BROWSERS, aliases de janela
 ├── JARVIS_Server/{memory,timers,logs}/ # dados internos (gitignored)

@@ -1,18 +1,22 @@
 /**
- * Controller de documentos: orquestra o DocumentModel (PDF/DOCX/texto)
- * dentro de JARVIS_Workspace/.
+ * Controller de documentos: delega ao DocumentJobService (fluxo assíncrono
+ * com estado visual + aviso por voz) ou ao DocumentModel direto quando
+ * nenhum job service é injetado (testes/API legada).
  */
-export function createDocumentController({ documentModel }) {
+export function createDocumentController({ documentModel, documentJobService = null }) {
   return {
     async criarDocumento(args = {}) {
       try {
+        if (documentJobService) {
+          // ACK imediato: o Live fala a confirmação enquanto o backend
+          // redige o conteúdo e o Python monta o arquivo em background.
+          return documentJobService.startJob(args);
+        }
         const filename = String(args.filename ?? args.nome_arquivo ?? args.name ?? '').trim();
         const content = String(args.content ?? args.conteudo ?? args.texto ?? '');
         const folder = String(args.folder ?? args.pasta ?? '').trim();
         const format = String(args.formato ?? args.format ?? '').trim();
         const title = String(args.titulo ?? args.title ?? '').trim();
-        // Parâmetros opcionais de formatação (fonte, tamanho, alinhamento,
-        // capa, sumário, etc.) + gráficos declarados como argumento.
         const opts = {};
         for (const k of ['fonte', 'tamanho', 'alinhamento', 'tituloAlinhamento', 'titulo_alinhamento',
           'negrito', 'italico', 'espacamento', 'corTitulo', 'cor_titulo',

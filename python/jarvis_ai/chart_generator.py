@@ -5,6 +5,9 @@ stdin:  {"spec": {"type": "bar|line|pie|scatter", "title": "...",
         "labels": [...], "values": [...], "values2": [...](opcional),
         "x": [...], "y": [...] (scatter)}}
 stdout: {"ok": true, "png_b64": "..."} ou {"ok": false, "error": "..."}
+
+Também expõe render_chart_png(spec) -> bytes PNG para reuso por
+document_builder.py (import direto, mesmo diretório).
 """
 import base64
 import io
@@ -20,35 +23,27 @@ except Exception:
 PALETTE = ['#2E5E8C', '#4A7BA6', '#7FA8C9', '#B8CFDF', '#3D6B4F', '#8A9A5B', '#A66B4F', '#6B5B7A']
 
 
-def main():
-    try:
-        payload = json.loads(sys.stdin.read() or '{}')
-    except Exception:
-        payload = {}
-    spec = payload.get('spec') or payload
-    ctype = str(spec.get('type') or 'bar').lower()
+def render_chart_png(spec):
+    """Gera PNG 300 DPI do gráfico. Retorna bytes ou levanta exceção."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
+    ctype = str((spec or {}).get('type') or 'bar').lower()
     title = str(spec.get('title') or '').strip()
 
-    try:
-        import matplotlib
-        matplotlib.use('Agg')
-        import matplotlib.pyplot as plt
-    except Exception as e:
-        print(json.dumps({'ok': False, 'error': f'matplotlib indisponível: {e}'}))
-        return
+    plt.rcParams.update({
+        'font.family': 'DejaVu Sans',
+        'axes.edgecolor': '#666666',
+        'axes.labelcolor': '#222222',
+        'xtick.color': '#444444',
+        'ytick.color': '#444444',
+        'figure.facecolor': 'white',
+        'axes.facecolor': 'white',
+    })
+    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=100)
 
     try:
-        plt.rcParams.update({
-            'font.family': 'DejaVu Sans',
-            'axes.edgecolor': '#666666',
-            'axes.labelcolor': '#222222',
-            'xtick.color': '#444444',
-            'ytick.color': '#444444',
-            'figure.facecolor': 'white',
-            'axes.facecolor': 'white',
-        })
-        fig, ax = plt.subplots(figsize=(8, 4.5), dpi=100)
-
         if ctype == 'pie':
             labels = spec.get('labels') or []
             values = [float(v) for v in (spec.get('values') or [])]
@@ -101,10 +96,23 @@ def main():
         fig.tight_layout()
         buf = io.BytesIO()
         fig.savefig(buf, format='png', dpi=300, bbox_inches='tight', facecolor='white')
+        return buf.getvalue()
+    finally:
         plt.close(fig)
-        print(json.dumps({'ok': True, 'png_b64': base64.b64encode(buf.getvalue()).decode('ascii')}))
+
+
+def main():
+    try:
+        payload = json.loads(sys.stdin.read() or '{}')
+    except Exception:
+        payload = {}
+    spec = payload.get('spec') or payload
+    try:
+        png = render_chart_png(spec)
+        print(json.dumps({'ok': True, 'png_b64': base64.b64encode(png).decode('ascii')}))
     except Exception as e:
         try:
+            import matplotlib.pyplot as plt
             plt.close('all')
         except Exception:
             pass

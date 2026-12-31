@@ -20,6 +20,7 @@ import { createSystemController } from './src/controllers/systemController.js';
 import { createWeatherController } from './src/controllers/weatherController.js';
 import { createTimerController } from './src/controllers/timerController.js';
 import { createDocumentController } from './src/controllers/documentController.js';
+import { createDocumentJobService } from './src/services/documentJobService.js';
 import { createApiRouter, getLocalNetworkUrls } from './src/routes/apiRoutes.js';
 import { createUploadRouter } from './src/routes/uploadRoutes.js';
 import { attachJarvisWebSocket } from './src/controllers/jarvisSocketController.js';
@@ -49,6 +50,9 @@ const documentModel = new DocumentModel({ workspaceModel: workspace });
 
 /* ---------- Session Hub (WebSocket broadcast + upload injectors) ---------- */
 const hub = createSessionHub();
+const documentJobService = createDocumentJobService({
+  workspace, documentModel, hub, aiRouter
+});
 
 /* ---------- MVC: Controllers ---------- */
 const systemController = createSystemController({
@@ -58,7 +62,7 @@ const systemController = createSystemController({
 });
 const weatherController = createWeatherController({ weatherModel, hub });
 const timerController = createTimerController({ timerModel, hub, systemModel });
-const documentController = createDocumentController({ documentModel });
+const documentController = createDocumentController({ documentModel, documentJobService });
 
 const executeSystemTool = createToolExecutor({
   workspace,

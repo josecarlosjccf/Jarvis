@@ -8,3 +8,4 @@ noisereduce>=3.0.0
 numpy>=1.26.0
 matplotlib>=3.8.0
 pandas>=2.0.0
+fpdf2>=2.8.0

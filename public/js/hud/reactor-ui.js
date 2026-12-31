@@ -3,6 +3,7 @@ const STATE_META = {
   listening: { label: 'OUVINDO', rgb: [52, 211, 153], hex: '#34d399' },
   thinking: { label: 'PENSANDO', rgb: [251, 191, 36], hex: '#fbbf24' },
   searching: { label: 'CONSULTANDO REDE...', rgb: [34, 211, 238], hex: '#22d3ee' },
+  criando_arquivo: { label: 'CRIANDO ARQUIVO...', rgb: [255, 176, 0], hex: '#ffb000' },
   speaking: { label: 'FALANDO', rgb: [244, 114, 182], hex: '#f472b6' }
 };
 
@@ -227,7 +228,7 @@ export class ReactorUI {
     ctx.clearRect(0, 0, w, h);
 
     // Estado "pensando"/"consultando" acelera a rotação dos poliedros
-    const isThinking = this.currentState === 'thinking' || this.currentState === 'searching';
+    const isThinking = this.currentState === 'thinking' || this.currentState === 'searching' || this.currentState === 'criando_arquivo';
     const speedMul = isThinking ? 2.1 : 1;
 
     // 1. Halo ambiente neon suave

@@ -317,6 +317,59 @@ export class AiRouterService {
   }
 
   /**
+   * Geração de texto puro (sem tools) para tarefas de backend — ex.:
+   * redigir conteúdo completo de documentos. Gemini texto primeiro
+   * (maxOutputTokens alto), fallback para a cadeia Groq/HF.
+   */
+  async generatePlainText(prompt, { systemPrompt = '', maxTokens = 8192, timeoutMs = 90000 } = {}) {
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
+    if (this.geminiApiKey) {
+      for (const model of models) {
+        if (this.isModelInCooldown(`gemini-text:${model}`)) continue;
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.geminiApiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: systemPrompt ? { parts: [{ text: systemPrompt }] } : undefined,
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 }
+              }),
+              dispatcher: httpAgent,
+              signal: AbortSignal.timeout(timeoutMs)
+            }
+          );
+          if (!res.ok) {
+            const txt = await res.text();
+            throw new Error(`HTTP ${res.status}: ${txt.slice(0, 120)}`);
+          }
+          const data = await res.json();
+          const text = (data.candidates?.[0]?.content?.parts || [])
+            .map((p) => p.text || '')
+            .join('')
+            .trim();
+          if (!text) throw new Error('Resposta vazia do Gemini texto.');
+          console.log(`[Núcleo] Texto gerado via Gemini (${model})`);
+          return { text, provider: 'gemini', model };
+        } catch (err) {
+          console.warn(`[Núcleo] Gemini texto ${model} falhou: ${err.message}`);
+          this.setModelCooldown(`gemini-text:${model}`, 30000);
+        }
+      }
+    }
+    // Fallback: cadeia Groq -> Hugging Face (sem tools)
+    const { text } = await this.generateFallbackReply({
+      history: [{ role: 'user', content: prompt }],
+      systemPrompt,
+      executeTool: null,
+      onAction: null
+    });
+    return { text, provider: 'fallback' };
+  }
+
+  /**
    * Síntese unificada via Gemini TTS (generateContent REST).
    * Yields áudio PCM 24kHz base64 por frase — first-byte rápido.
    * Apenas vozes Charon/Aoede são aceitas.

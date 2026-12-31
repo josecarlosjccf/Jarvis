@@ -58,6 +58,11 @@ export class JarvisSocketClient {
           return;
         }
 
+        if (msg.jarvis_state) {
+          this.handlers.onJarvisState?.(msg.jarvis_state);
+          return;
+        }
+
         if (msg.jarvisStatus === 'searching') {
           this.handlers.onSearching?.();
           return;
