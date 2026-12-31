@@ -7,14 +7,22 @@
  * Seções não reconhecidas ficam no meio (order 50), mantendo ordem relativa.
  */
 export const DOC_SECTION_ORDER = [
-  { key: 'introducao',   pattern: /introdu/i,                                   order: 10 },
-  { key: 'contexto',     pattern: /contextualiz|problema|justificativa|relev/i, order: 15 },
-  { key: 'fundamentacao',pattern: /fundamenta|referencial|revis[aã]o|estado da arte|conceitos|base te[oó]rica/i, order: 20 },
-  { key: 'desenvolvimento', pattern: /desenvolvimento|metodologia|m[eé]todos?|resultados?|an[aá]lise|implementa/i, order: 30 },
-  { key: 'cronograma',   pattern: /cronograma|prazos|cronogram/i,               order: 40 },
-  { key: 'custos',       pattern: /custos?|or[cç]amento|financeir|investiment/i, order: 45 },
-  { key: 'conclusao',    pattern: /conclus/i,                                   order: 80 },
-  { key: 'referencias',  pattern: /refer[eê]ncia/i,                             order: 999 },
+  // --- Preliminares (antes da introdução) ---
+  { key: 'capa',         pattern: /\bcapa\b|ficha catalogr|ep[ií]grafe|dediicat/i, order: 1 },
+  { key: 'resumo',       pattern: /\bresumo\b|abstract|palavras[- ]chave/i,      order: 5 },
+  { key: 'sumario',      pattern: /sum[aá]rio/i,                                  order: 6 },
+  { key: 'agradecimentos', pattern: /agradec/i,                                  order: 8 },
+  // --- Corpo principal ---
+  { key: 'introducao',   pattern: /introdu/i,                                     order: 10 },
+  { key: 'contexto',     pattern: /contextualiz|problema|justificativa|relev/i,   order: 15 },
+  { key: 'fundamentacao',pattern: /fundamenta|referencial|revis[aã]o|estado da arte|conceitos|base te[oó]rica|pressupostos/i, order: 20 },
+  { key: 'desenvolvimento', pattern: /desenvolvimento|metodologia|m[eé]todos?|resultados?|an[aá]lise|implementa|discuss[aã]o|arquitetura|modelagem/i, order: 30 },
+  { key: 'cronograma',   pattern: /cronograma|prazos/i,                           order: 40 },
+  { key: 'custos',       pattern: /custos?|or[cç]amento|financeir|investiment/i,  order: 45 },
+  // --- Fechamento ---
+  { key: 'conclusao',    pattern: /conclus/i,                                     order: 80 },
+  { key: 'referencias',  pattern: /refer[eê]ncia/i,                               order: 90 },
+  { key: 'anexos',       pattern: /anexos?|ap[eê]ndices?/i,                        order: 95 },
 ];
 
 /** Retorna o `order` canônico de um título de seção (50 = não mapeado). */
@@ -59,7 +67,10 @@ export function orderAndDedupeSections(parts) {
 
 /** Texto de contexto injetado no prompt do outline com a ordem canônica. */
 export const CANONICAL_STRUCTURE_NOTE =
-  'ORDEM CANÔNICA OBRIGATÓRIA das seções: Introdução -> Contextualização/Problema -> ' +
+  'ORDEM CANÔNICA OBRIGATÓRIA das seções: Capa -> Resumo/Abstract -> Sumário -> ' +
+  'Agradecimentos -> Introdução -> Contextualização/Problema -> ' +
   'Fundamentação/Referencial -> Desenvolvimento/Metodologia -> Cronograma -> Custos -> ' +
-  'Conclusão -> Referências Bibliográficas (SEMPRE por último, uma única vez). ' +
+  'Conclusão -> Referências Bibliográficas -> Anexos/Apêndices. ' +
+  'Inclua APENAS as seções que fizerem sentido para o pedido (capa/sumário como ' +
+  'elementos do documento, não como seção de texto). ' +
   'Numere as seções na ordem (1., 1.1, 2., 2.1...) e não repita títulos.';
