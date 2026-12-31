@@ -1,4 +1,8 @@
-/* Canais RGB animados — toda a UI deriva devagarinho dentro da paleta */
+/* ============================================================
+   J.A.R.V.I.S. // DESIGN TOKENS v2 — Núcleo de Vidro Litorâneo
+   Paleta neon profunda + liquid glass melhorado
+   ============================================================ */
+
 @property --nr { syntax: '<number>'; inherits: true; initial-value: 34; }
 @property --ng { syntax: '<number>'; inherits: true; initial-value: 211; }
 @property --nb { syntax: '<number>'; inherits: true; initial-value: 238; }
@@ -7,75 +11,82 @@
 @property --mb { syntax: '<number>'; inherits: true; initial-value: 246; }
 
 :root {
+  /* Fundo — abismo com profundidade em camadas */
   --bg-void: #010409;
   --bg-night: #020610;
   --bg-abissal: #000308;
+  --bg-panel: rgba(4, 10, 20, 0.55);
 
-  /* Neon — tema Núcleo Ciano (ciano -> azul elétrico) — deriva de cor contínua */
-  --nr: 34; --ng: 211; --nb: 238;    /* ciano neon */
-  --mr: 59; --mg: 130; --mb: 246;    /* azul elétrico */
-  --neon-violet: #38bdf8;
-  --neon-magenta: #6366f1;
-  --neon-rose: #67e8f9;
-  --neon-emerald: #34d399;
-  --neon-amber: #fbbf24;
-  --neon-cyan: #22d3ee;
+  /* Neon — deriva contínua ciano -> azul elétrico */
+  --nr: 34; --ng: 211; --nb: 238;
+  --mr: 59; --mg: 130; --mb: 246;
   --neon-rgb: var(--nr), var(--ng), var(--nb);
   --neon2-rgb: var(--mr), var(--mg), var(--mb);
-  animation: neonDrift 64s ease-in-out infinite;
+  animation: neonDrift 72s ease-in-out infinite;
 
-  /* Liquid Glass Ultra-Dark — translúcido */
+  /* Acentos de estado */
+  --neon-emerald: #34d399;
+  --neon-amber: #ffb000;
+  --neon-rose: #f472b6;
+  --neon-violet: #a78bfa;
+
+  /* Liquid Glass v2 — mais fundo, mais saturação, borda cromática */
   --glass-bg: linear-gradient(
-    140deg,
-    rgba(255, 255, 255, 0.05) 0%,
-    rgba(var(--neon-rgb), 0.06) 45%,
-    rgba(1, 4, 10, 0.32) 100%
+    155deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(var(--neon-rgb), 0.05) 38%,
+    rgba(2, 6, 14, 0.42) 100%
   );
   --glass-panel-bg: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.03) 0%,
-    rgba(8, 145, 178, 0.09) 42%,
-    rgba(1, 3, 8, 0.45) 100%
+    168deg,
+    rgba(255, 255, 255, 0.045) 0%,
+    rgba(8, 145, 178, 0.07) 45%,
+    rgba(1, 3, 8, 0.52) 100%
   );
-  --glass-border: rgba(var(--neon-rgb), 0.20);
-  --glass-border-strong: rgba(var(--neon-rgb), 0.38);
-  --glass-highlight: rgba(255, 255, 255, 0.22);
-  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -10px 24px rgba(0, 8, 16, 0.35);
+  --glass-border: rgba(var(--neon-rgb), 0.22);
+  --glass-border-strong: rgba(var(--neon-rgb), 0.42);
+  --glass-highlight: rgba(255, 255, 255, 0.20);
+  --glass-inset:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -12px 28px rgba(0, 8, 16, 0.4),
+    inset 1px 0 0 rgba(255, 255, 255, 0.04),
+    inset -1px 0 0 rgba(255, 255, 255, 0.03);
+  --glass-blur: blur(36px) saturate(180%);
   --speak-energy: 0;
 
-  /* Paleta de estados */
-  --color-standby: #22d3ee;
+  /* Estados */
+  --color-standby: #a78bfa;
   --color-listening: #34d399;
   --color-thinking: #fbbf24;
-  --color-searching: #38bdf8;
-  --color-speaking: #e879f9;
+  --color-searching: #22d3ee;
+  --color-speaking: #f472b6;
+  --color-building: #ffb000;
   --active-color: var(--color-standby);
-  --active-rgb: 34, 211, 238;
+  --active-rgb: 167, 139, 250;
 
   --text-main: #eef7ff;
   --text-muted: #7d9db5;
+  --text-dim: #4a6a82;
   --red: #ff4d6d;
 
-  --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
   --radius-pill: 999px;
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
-html,
-body {
+html, body {
   height: 100%;
   background:
-    radial-gradient(1200px 800px at 24% 36%, rgba(var(--neon-rgb), 0.20) 0%, transparent 62%),
-    radial-gradient(1000px 700px at 76% 84%, rgba(var(--neon2-rgb), 0.14) 0%, transparent 58%),
-    radial-gradient(900px 620px at 58% 10%, rgba(56, 189, 248, 0.08) 0%, transparent 55%),
-    radial-gradient(circle at 44% 46%, var(--bg-night) 0%, var(--bg-abissal) 78%);
+    radial-gradient(1400px 900px at 18% 30%, rgba(var(--neon-rgb), 0.16) 0%, transparent 60%),
+    radial-gradient(1100px 760px at 82% 82%, rgba(var(--neon2-rgb), 0.12) 0%, transparent 58%),
+    radial-gradient(800px 560px at 60% 6%, rgba(56, 189, 248, 0.06) 0%, transparent 55%),
+    radial-gradient(circle at 46% 44%, var(--bg-night) 0%, var(--bg-abissal) 80%);
   background-attachment: fixed;
   color: var(--text-main);
   font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
@@ -83,35 +94,88 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Liquid Glass Ultra-Dark — blur profundo, borda 1px especular, reflexos internos */
+::selection { background: rgba(var(--neon-rgb), 0.35); color: #fff; }
+
+/* Scrollbar discreta neon */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(2, 6, 14, 0.4); }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(var(--neon-rgb), 0.4), rgba(var(--neon2-rgb), 0.3));
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(var(--neon-rgb), 0.6); }
+
+/* ============ LIQUID GLASS v2 ============ */
 .liquid-glass {
   position: relative;
   background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
   box-shadow:
-    0 22px 60px rgba(0, 4, 12, 0.62),
-    0 0 34px rgba(var(--neon-rgb), 0.12),
-    inset 0 1px 0 var(--glass-highlight),
-    inset 0 -1px 1px rgba(var(--neon-rgb), 0.10),
-    inset 1px 0 0 rgba(255, 255, 255, 0.05),
-    inset -1px 0 0 rgba(255, 255, 255, 0.03);
-  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+    0 24px 70px rgba(0, 4, 12, 0.66),
+    0 0 40px rgba(var(--neon-rgb), 0.10),
+    var(--glass-inset);
+  transition: border-color 0.4s var(--ease-glide), box-shadow 0.4s var(--ease-glide), transform 0.4s var(--ease-glide);
+  overflow: hidden;
 }
 
+/* Borda cromática: gradiente neon nas 4 bordas via pseudo-elemento */
 .liquid-glass::before {
   content: '';
   position: absolute;
-  top: 0;
-  left: 10%;
-  right: 10%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.35) 0%,
+    rgba(var(--neon-rgb), 0.5) 30%,
+    rgba(var(--neon2-rgb), 0.28) 60%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* Reflexo especular varrendo o vidro */
+.liquid-glass::after {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  background: linear-gradient(
+    115deg,
+    transparent 44%,
+    rgba(255, 255, 255, 0.07) 50%,
+    transparent 56%
+  );
+  transform: translateX(-65%);
+  animation: glassSheen 11s ease-in-out infinite;
   pointer-events: none;
 }
 
-/* Fundo ambiente: grade holográfica + aurora neon animada */
+@keyframes glassSheen {
+  0%, 52% { transform: translateX(-65%); }
+  88%, 100% { transform: translateX(65%); }
+}
+
+/* Vidro de painel (cards internos) — um pouco mais fosco */
+.liquid-glass-panel {
+  background: var(--glass-panel-bg);
+  backdrop-filter: blur(30px) saturate(150%);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  border: 1px solid rgba(var(--neon-rgb), 0.14);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 30px 80px rgba(0, 4, 12, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ============ FUNDO AMBIENTE ============ */
 .hud-bg {
   position: fixed;
   inset: 0;
@@ -124,21 +188,21 @@ body {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(var(--neon-rgb), 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(var(--neon-rgb), 0.035) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(circle at 36% 46%, black 16%, transparent 80%);
+    linear-gradient(rgba(var(--neon-rgb), 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--neon-rgb), 0.028) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 38% 46%, black 14%, transparent 78%);
 }
 
 .hud-ambient {
   position: absolute;
   inset: -20%;
   background:
-    radial-gradient(42% 38% at 30% 42%, rgba(var(--active-rgb), 0.15) 0%, transparent 70%),
-    radial-gradient(36% 32% at 72% 70%, rgba(var(--neon-rgb), 0.13) 0%, transparent 70%),
-    radial-gradient(30% 26% at 55% 12%, rgba(var(--neon2-rgb), 0.10) 0%, transparent 70%);
+    radial-gradient(44% 40% at 28% 40%, rgba(var(--active-rgb), 0.14) 0%, transparent 70%),
+    radial-gradient(38% 34% at 74% 72%, rgba(var(--neon-rgb), 0.12) 0%, transparent 70%),
+    radial-gradient(32% 28% at 56% 10%, rgba(var(--neon2-rgb), 0.09) 0%, transparent 70%);
   transition: background 0.6s ease;
-  animation: auroraDrift 26s ease-in-out infinite alternate;
+  animation: auroraDrift 30s ease-in-out infinite alternate;
 }
 
 @keyframes auroraDrift {
@@ -151,7 +215,7 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 42% 48%, transparent 40%, rgba(1, 4, 12, 0.62) 76%, rgba(0, 3, 8, 0.95) 100%);
+    radial-gradient(circle at 44% 48%, transparent 38%, rgba(1, 4, 12, 0.6) 74%, rgba(0, 3, 8, 0.96) 100%);
 }
 
 .hud-scanline {
@@ -159,20 +223,60 @@ body {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent 0%, rgba(var(--active-rgb), 0.34) 50%, transparent 100%);
-  box-shadow: 0 0 20px rgba(var(--active-rgb), 0.3);
-  opacity: 0.35;
-  animation: scanSweep 10s linear infinite;
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--active-rgb), 0.3) 50%, transparent 100%);
+  box-shadow: 0 0 22px rgba(var(--active-rgb), 0.28);
+  opacity: 0.3;
+  animation: scanSweep 12s linear infinite;
 }
 
 @keyframes scanSweep {
   0% { top: -4%; opacity: 0; }
-  10% { opacity: 0.35; }
-  90% { opacity: 0.35; }
+  10% { opacity: 0.3; }
+  90% { opacity: 0.3; }
   100% { top: 104%; opacity: 0; }
 }
 
-/* Deriva lenta de cor (64s): ciano -> azul elétrico -> ciano gelo -> azure -> deep cyan */
+/* Orbes de luz flutuando */
+.hud-bg::before,
+.hud-bg::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.hud-bg::before {
+  width: 48vw;
+  height: 48vw;
+  left: -9vw;
+  top: 10vh;
+  background: radial-gradient(circle, rgba(var(--neon-rgb), 0.16), transparent 65%);
+  animation: orbFloatA 56s ease-in-out infinite alternate, orbPulseA 12s ease-in-out infinite alternate;
+}
+
+.hud-bg::after {
+  width: 42vw;
+  height: 42vw;
+  right: -7vw;
+  bottom: 2vh;
+  background: radial-gradient(circle, rgba(var(--neon2-rgb), 0.14), transparent 65%);
+  animation: orbFloatB 64s ease-in-out infinite alternate, orbPulseB 15s ease-in-out infinite alternate;
+}
+
+@keyframes orbFloatA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(6vw, 5vh, 0) scale(1.15); }
+}
+@keyframes orbFloatB {
+  0% { transform: translate3d(0, 0, 0) scale(1.1); }
+  100% { transform: translate3d(-5vw, -6vh, 0) scale(0.95); }
+}
+@keyframes orbPulseA { 0% { opacity: 0.34; } 100% { opacity: 0.58; } }
+@keyframes orbPulseB { 0% { opacity: 0.3; } 100% { opacity: 0.52; } }
+
+/* Deriva lenta de cor */
 @keyframes neonDrift {
   0%, 100% { --nr: 34;  --ng: 211; --nb: 238; --mr: 59;  --mg: 130; --mb: 246; }
   20%      { --nr: 0;   --ng: 229; --nb: 255; --mr: 99;  --mg: 102; --mb: 241; }
@@ -181,103 +285,16 @@ body {
   80%      { --nr: 125; --ng: 211; --nb: 252; --mr: 14;  --mg: 165; --mb: 233; }
 }
 
-/* ---------- Frufru: brilhos e vida extra ---------- */
-
-/* Orbes de luz flutuando no fundo */
-.hud-bg::before,
-.hud-bg::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.hud-bg::before {
-  width: 46vw;
-  height: 46vw;
-  left: -8vw;
-  top: 12vh;
-  background: radial-gradient(circle, rgba(var(--neon-rgb), 0.18), transparent 65%);
-  animation:
-    orbFloatA 52s ease-in-out infinite alternate,
-    orbPulseA 11s ease-in-out infinite alternate;
-}
-
-.hud-bg::after {
-  width: 40vw;
-  height: 40vw;
-  right: -6vw;
-  bottom: 4vh;
-  background: radial-gradient(circle, rgba(var(--neon2-rgb), 0.15), transparent 65%);
-  animation:
-    orbFloatB 61s ease-in-out infinite alternate,
-    orbPulseB 14s ease-in-out infinite alternate;
-}
-
-@keyframes orbFloatA {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(6vw, 5vh, 0) scale(1.15); }
-}
-
-@keyframes orbFloatB {
-  0% { transform: translate3d(0, 0, 0) scale(1.1); }
-  100% { transform: translate3d(-5vw, -6vh, 0) scale(0.95); }
-}
-
-@keyframes orbPulseA {
-  0% { opacity: 0.38; }
-  100% { opacity: 0.62; }
-}
-
-@keyframes orbPulseB {
-  0% { opacity: 0.34; }
-  100% { opacity: 0.58; }
-}
-
-/* Reflexo especular varrendo os cards de vidro */
-.liquid-glass {
-  overflow: hidden;
-}
-
-.liquid-glass::after {
-  content: '';
-  position: absolute;
-  inset: -45%;
-  background: linear-gradient(
-    115deg,
-    transparent 44%,
-    rgba(255, 255, 255, 0.06) 50%,
-    transparent 56%
-  );
-  transform: translateX(-65%);
-  animation: glassSheen 10s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes glassSheen {
-  0%, 52% { transform: translateX(-65%); }
-  88%, 100% { transform: translateX(65%); }
-}
-
-/* Brilho pulsante no botão do microfone em standby */
+/* Brilho pulsante do mic em standby */
 .mic-btn:not(.active):not(:disabled) {
-  animation: micIdleGlow 3.6s ease-in-out infinite;
+  animation: micIdleGlow 3.8s ease-in-out infinite;
 }
-
 @keyframes micIdleGlow {
   0%, 100% {
-    box-shadow:
-      0 0 26px rgba(var(--active-rgb), 0.3),
-      0 12px 34px rgba(0, 0, 0, 0.45),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    box-shadow: 0 0 26px rgba(var(--active-rgb), 0.28), 0 14px 38px rgba(0,0,0,0.5), var(--glass-inset);
   }
   50% {
-    box-shadow:
-      0 0 44px rgba(var(--active-rgb), 0.5),
-      0 12px 34px rgba(0, 0, 0, 0.45),
-      inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    box-shadow: 0 0 48px rgba(var(--active-rgb), 0.5), 0 14px 38px rgba(0,0,0,0.5), var(--glass-inset);
   }
 }
 
@@ -286,38 +303,30 @@ body {
   background-size: 220% 100%;
   animation: titleFlow 12s ease-in-out infinite alternate;
 }
-
 @keyframes titleFlow {
   0% { background-position: 0% 50%; }
   100% { background-position: 100% 50%; }
 }
 
-/* Ícone do clima flutuando suavemente */
-.weather-icon {
-  animation: weatherFloat 5s ease-in-out infinite;
-}
-
+/* Ícone do clima flutuando */
+.weather-icon { animation: weatherFloat 5s ease-in-out infinite; }
 @keyframes weatherFloat {
   0%, 100% { transform: translateY(0) rotate(-4deg); }
   50% { transform: translateY(-4px) rotate(5deg); }
 }
 
-/* Anel de respiração no selo de status */
-.status-pill {
-  position: relative;
-}
-
+/* Anel de respiração no status */
+.status-pill { position: relative; }
 .status-pill::before {
   content: '';
   position: absolute;
   inset: -3px;
   border-radius: inherit;
-  border: 1px solid rgba(var(--active-rgb), 0.3);
+  border: 1px solid rgba(var(--active-rgb), 0.28);
   animation: pillBreathe 3.2s ease-in-out infinite;
   pointer-events: none;
 }
-
 @keyframes pillBreathe {
-  0%, 100% { opacity: 0.2; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(1.05); }
+  0%, 100% { opacity: 0.18; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(1.05); }
 }
