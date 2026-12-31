@@ -4,24 +4,22 @@ import { parseContentBlocks, normOpts } from '../models/document/contentBlocks.j
 import { runPython } from './pythonBridge.js';
 import { pesquisarWeb } from './webSearchService.js';
 
-const JOB_TIMEOUT_MS = 120000;
+const JOB_TIMEOUT_MS = 300000; // geração por seções pode levar alguns minutos
 
-const DOC_WRITER_PROMPT = `Você é o redator do J.A.R.V.I.S. Escreva o conteúdo COMPLETO do documento solicitado em markdown-lite, pronto para renderização.
+const OUTLINE_PROMPT = `Você é o arquiteto de documentos do J.A.R.V.I.S. Com base no pedido do usuário, defina a ESTRUTURA COMPLETA do documento.
 
-REGRAS DE SINTAXE (markdown-lite):
-- # Título principal, ## Seção, ### Sub-seção
-- Parágrafos corridos e desenvolvidos (texto corrido, NÃO tópicos) — salvo se o pedido for "em tópicos"/"curto"/"bem resumido"
-- Listas: "- item" ou "1. item"
-- Tabelas: | Coluna A | Coluna B | seguido de |---|---|
-- Citação: "> texto"
-- Caixa de destaque: :::destaque ... :::
-- Gráfico: bloco \`\`\`grafico seguido de JSON {"type":"bar|line|pie|scatter","title":"...","labels":[...],"values":[...]} e fechamento com \`\`\`
+Responda APENAS com uma lista de seções, uma por linha, usando "## Título da Seção" (use "# " só se for o título do documento inteiro). Inclua seções como Introdução, fundamentação/desenvolvimento detalhado, metodologia, cronograma (se houver), conclusão e referências quando fizer sentido.
+Cada seção deve render no mínimo 4-5 parágrafos de 7-15 linhas — portanto crie seções SUFICIENTEMENTE GRANULARES (ex.: em vez de um "Desenvolvimento" único, quebre em "Desenvolvimento - Conceitos", "Desenvolvimento - Impactos", "Desenvolvimento - Legislação", "Desenvolvimento - Casos", etc.).`;
 
-REGRAS DE CONTEÚDO:
-- Profundidade máxima: desenvolvimento completo, dados concretos, cálculos, premissas explícitas, projeções por ano quando aplicável, tabelas comparativas e referências bibliográficas ao final quando for trabalho acadêmico/pesquisa.
-- DOCUMENTOS LONGOS: escreva o documento INTEIRO sem cortar — se o tema pedir um estudo extenso (ex.: projeções de 10-30 anos), desenvolva TODAS as seções, TODOS os anos/tabelas/gráficos e as referências. NUNCA resuma, NUNCA corte no meio de uma seção e NUNCA escreva "(continua...)".
-- Responda APENAS com o corpo do documento em markdown-lite — sem introduções como "Aqui está", sem comentários, sem cercas de código envolvendo tudo.
-- Português do Brasil, tom formal/técnico conforme o tema.`;
+const SECTION_PROMPT = `Você é o redator do J.A.R.V.I.S. Escreva APENAS o conteúdo da seção indicada de um documento maior.
+
+REGRAS DE EXTENSÃO (OBRIGATÓRIAS):
+- 4 a 5 parágrafos de texto corrido, cada um com 7 a 15 linhas.
+- NUNCA entregue 1-2 parágrafos nem parágrafos de 1-2 linhas.
+- Tabelas markdown (| col | col | + |---|---|) e blocos \`\`\`grafico {"type":"bar|line|pie|scatter","title":"...","labels":[...],"values":[...]} são OBRIGATÓRIOS quando a seção envolver dados, números, comparações, cronogramas, custos, rendimentos ou séries — não economize.
+- Se a seção for Referências, liste as referências no formato ABNT (AUTOR. Título. Local: Editora, ano.) usando as fontes pesquisadas.
+- Responda APENAS com o conteúdo da seção em markdown-lite (# apenas se for título, ## para subseções internas). Sem introduções, sem "(continua...)", sem cercas de código envolvendo tudo.
+- Português do Brasil, tom formal/técnico.`;
 
 /**
  * Orquestra a criação assíncrona de documentos DOCX/PDF:
@@ -76,25 +74,58 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
     // muito melhores com dados reais citados).
     const sources = await gatherSources({ title, content: brief });
 
-    const prompt = [
-      `Crie o documento "${title || filename}" (${format === 'pdf' ? 'PDF' : 'DOCX'}).`,
+    const ctx = [
+      `Documento: "${title || filename}" (${format === 'pdf' ? 'PDF' : 'DOCX'}).`,
       `Arquivo: ${filename}`,
       opts?.incluirCapa ? 'Incluir página de capa com o título.' : '',
       opts?.incluirSumario ? 'Incluir sumário.' : '',
       '',
-      'CONTEÚDO SOLICITADO / IDEIA DO USUÁRIO:',
+      'PEDIDO DO USUÁRIO / TEMA:',
       brief || '(sem briefing — desenvolva o tema do título com profundidade)',
-      '',
-      'Escreva o documento completo agora.',
       sources
     ].filter(Boolean).join('\n');
 
-    const { text } = await aiRouter.generatePlainText(prompt, {
-      systemPrompt: DOC_WRITER_PROMPT,
-      maxTokens: 32768,
-      timeoutMs: 110000
-    });
-    return { text: String(text || '').trim() || brief, engine: 'llm' };
+    // 1) Outline: o LLM define as seções (granulares o suficiente p/ 4-5
+    //    parágrafos cada). Se falhar, cai no modo monolítico abaixo.
+    let sections = [];
+    try {
+      const { text: outline } = await aiRouter.generatePlainText(
+        `${ctx}\n\nDefina agora a estrutura completa do documento.`,
+        { systemPrompt: OUTLINE_PROMPT, maxTokens: 4096, timeoutMs: 60000 }
+      );
+      sections = String(outline || '')
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^#{1,3}\s+/.test(l))
+        .slice(0, 12);
+    } catch (err) {
+      console.warn(`[Docs] Outline falhou (${err.message}) — geração monolítica.`);
+    }
+
+    // Modo monolítico (fallback ou conteúdo já completo): uma chamada só.
+    if (!sections.length) {
+      const { text } = await aiRouter.generatePlainText(
+        `${ctx}\n\nEscreva o documento completo agora, seção por seção, com a profundidade máxima.`,
+        { systemPrompt: SECTION_PROMPT, maxTokens: 32768, timeoutMs: 110000 }
+      );
+      return { text: String(text || '').trim() || brief, engine: 'llm-mono' };
+    }
+
+    // 2) Geração por seção: cada uma com budget próprio de tokens ->
+    //    nenhuma seção sai rasa. Sequencial p/ não estourar rate limit.
+    const parts = [];
+    for (const heading of sections) {
+      const isRefs = /refer[eê]ncia/i.test(heading);
+      const { text: sectionText } = await aiRouter.generatePlainText(
+        `${ctx}\n\nEscreva AGORA apenas o conteúdo desta seção: "${heading.replace(/^#+\s*/, '')}".\n` +
+        (isRefs ? 'Use as FONTES PESQUISADAS como base das referências no formato ABNT.\n' : ''),
+        { systemPrompt: SECTION_PROMPT, maxTokens: 8192, timeoutMs: 90000 }
+      );
+      const body = String(sectionText || '').trim();
+      if (body) parts.push(`${heading}\n\n${body}`);
+    }
+    const full = parts.join('\n\n');
+    return { text: full || brief, engine: 'llm-sections' };
   }
 
   async function runJob(job) {
