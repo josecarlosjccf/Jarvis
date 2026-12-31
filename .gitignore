@@ -9,3 +9,8 @@ JARVIS_Workspace/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Python AI core — cache e marker de deps instaladas
+python/jarvis_ai/__pycache__/
+python/jarvis_ai/.deps_ready
+python/jarvis_ai/.argospm/

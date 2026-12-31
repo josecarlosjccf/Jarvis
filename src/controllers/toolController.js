@@ -1,6 +1,7 @@
 import { getBrasiliaNow } from '../services/timeSyncService.js';
 import { pesquisarWeb, lerPaginaWeb } from '../services/webSearchService.js';
 import { calcularExpressao } from '../services/calcService.js';
+import { runPython } from '../services/pythonBridge.js';
 
 function filterSessionHistoryByTopic(sessionHistory, topic) {
   if (!Array.isArray(sessionHistory) || !topic) return;
@@ -148,8 +149,27 @@ export function createToolExecutor({
         return await systemController.novaGuiaNavegador(args);
 
       /* ---------- Microfuncionalidades ---------- */
-      case 'calcular':
-        return calcularExpressao(args.expressao ?? args.expr ?? args.conta ?? args.query);
+      case 'calcular': {
+        const expr = args.expressao ?? args.expr ?? args.conta ?? args.query;
+        try {
+          return calcularExpressao(expr);
+        } catch (jsErr) {
+          // Fallback Python (AST + funções científicas extras: trigonometria,
+          // logaritmos, fatorial, permutação etc.). Se falhar, retorna o erro JS.
+          const py = await runPython('calc_engine.py', { expr }, { timeoutMs: 15000 });
+          if (py?.ok && typeof py.result === 'number') {
+            return {
+              success: true,
+              action: 'calcular',
+              expression: String(expr),
+              result: py.result,
+              message: `${expr} = ${py.result}`,
+              engine: 'python'
+            };
+          }
+          throw jsErr;
+        }
+      }
 
       case 'hora_em': {
         const FUSOS = {
@@ -291,8 +311,32 @@ export function createToolExecutor({
           return { success: false, action: 'processar_clipboard', error: 'Área de transferência vazia.' };
         }
         const idioma = String(args.idioma ?? args.language ?? 'inglês').trim();
+        const isGrammar = acao === 'corrigir' || acao === 'corrigir_texto' || acao === 'grammar';
+
+        // Tradução offline primeiro (Argos Translate via Python): instantânea,
+        // sem API. Se o par de idiomas não estiver instalado, cai no LLM.
+        if (!isGrammar) {
+          const py = await runPython(
+            'translate_offline.py',
+            { text: original, target: idioma, source: 'pt' },
+            { timeoutMs: 20000 }
+          );
+          if (py?.ok && py.translated) {
+            const finalText = String(py.translated).trim();
+            await systemController.escreverClipboard({ texto: finalText });
+            return {
+              success: true,
+              action: 'processar_clipboard',
+              original,
+              processed: finalText,
+              engine: 'argos-offline',
+              message: `Traduzido para ${idioma}: "${finalText.slice(0, 200)}" — já copiado.`
+            };
+          }
+        }
+
         const instrucao =
-          acao === 'corrigir' || acao === 'corrigir_texto' || acao === 'grammar'
+          isGrammar
             ? `Corrija a ortografia e a gramática do texto a seguir, mantendo o idioma original. Responda APENAS com o texto corrigido, sem explicações.\n\n${original}`
             : `Traduza o texto a seguir para ${idioma}. Responda APENAS com a tradução, sem explicações.\n\n${original}`;
         const { text: processed } = await aiRouter.generateFallbackReply({

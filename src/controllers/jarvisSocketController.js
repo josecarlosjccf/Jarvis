@@ -1,89 +1,16 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { ENV, GEMINI_LIVE_PROFILES } from '../config/env.js';
-import { JARVIS_SYSTEM_PROMPT, JARVIS_TOOLS_GEMINI } from '../config/jarvisPrompt.js';
+import { JARVIS_SYSTEM_PROMPT } from '../config/jarvisPrompt.js';
 import { getBrasiliaNow } from '../services/timeSyncService.js';
-import { pesquisarWeb, shouldSearchWeb } from '../services/webSearchService.js';
-import { detectIntent } from '../services/intentService.js';
-
-// Fonte única de verdade da voz (lockedVoice): espelha `jarvis_voice_cfg` do
-// cliente. Só muda via `set_voice` explícito do clique no HUD — nunca por
-// fallback, reconexão ou troca de perfil de modelo.
-const VOICE_WHITELIST = new Set(['Charon', 'Aoede']);
-let lockedVoice = 'Charon';
-
-/** Encerra uma sessão upstream sem deixar listeners/zumbis dispararem. */
-function killUpstream(ws) {
-  if (!ws) return;
-  try { ws.removeAllListeners(); } catch { /* noop */ }
-  try {
-    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-      ws.close(1000, 'replaced');
-    }
-  } catch { /* noop */ }
-}
-
-function computePcm16Rms(pcmBuffer) {
-  const samples = Math.floor(pcmBuffer.length / 2);
-  if (samples === 0) return 0;
-  let sumSq = 0;
-  for (let i = 0; i < samples; i++) {
-    const s = pcmBuffer.readInt16LE(i * 2) / 32768;
-    sumSq += s * s;
-  }
-  return Math.sqrt(sumSq / samples);
-}
-
-function buildGeminiSetupMessage(profile, fullSystemPrompt, voiceName = ENV.GEMINI_VOICE) {
-  const setup = {
-    model: profile.id,
-    generationConfig: {
-      responseModalities: ['AUDIO'],
-      temperature: 0.3,
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName }
-        }
-      }
-    },
-    // VAD agressivo: detecta início/fim de fala mais rápido para reduzir a
-    // latência entre o usuário terminar de falar e o J.A.R.V.I.S. responder.
-    realtimeInputConfig: {
-      automaticActivityDetection: {
-        disabled: false,
-        startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-        endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-        prefixPaddingMs: 80,
-        silenceDurationMs: 400
-      },
-      activityHandling: 'START_OF_ACTIVITY_INTERRUPTS'
-    },
-    systemInstruction: {
-      parts: [{ text: fullSystemPrompt }]
-    }
-  };
-
-  if (profile.capabilities.transcription) {
-    setup.inputAudioTranscription = { languageCodes: ['pt-BR'] };
-    setup.outputAudioTranscription = { languageCodes: ['pt-BR'] };
-  }
-  if (profile.capabilities.tools) {
-    setup.tools = JARVIS_TOOLS_GEMINI;
-  }
-  return { setup };
-}
-
-function adaptOutgoingPayload(rawPayload, profile) {
-  if (profile.capabilities.audioInputFormat !== 'mediaChunks') return rawPayload;
-  try {
-    const parsed = JSON.parse(rawPayload);
-    if (parsed.realtimeInput?.audio) {
-      return JSON.stringify({ realtimeInput: { mediaChunks: [parsed.realtimeInput.audio] } });
-    }
-  } catch {
-    // keep raw payload
-  }
-  return rawPayload;
-}
+import {
+  getLockedVoice,
+  setLockedVoice,
+  isAllowedVoice,
+  killUpstream,
+  buildGeminiSetupMessage,
+  adaptOutgoingPayload
+} from './jarvisSocket/geminiSetup.js';
+import { createFallbackPipeline } from './jarvisSocket/fallbackPipeline.js';
 
 export function attachJarvisWebSocket({
   server,
@@ -114,29 +41,21 @@ export function attachJarvisWebSocket({
     let activeReady = false;
     let clientNotifiedSetup = false;
     let clientClosed = false;
-    let fallbackMode = false;
-    let resumeTimer = null;
     let reconnectRetries = 0;
-    let sessionVoiceName = lockedVoice;
+    let sessionVoiceName = getLockedVoice();
 
     const pendingMessages = [];
     const conversationHistory = memory.getRecentTurnsForChat(8);
     let currentInputBuffer = '';
     let currentOutputBuffer = '';
 
-    let vadChunks = [];
-    let speechActive = false;
-    let silentChunkCount = 0;
-    let fallbackBusy = false;
-    let fallbackAbort = null; // AbortController do pipeline fallback (barge-in)
-
     // Handle de sessão para o registry global (propagação de voz).
     const session = {
       get voice() { return sessionVoiceName; },
       set voice(v) { sessionVoiceName = v; },
-      liveActive: () => !fallbackMode && activeWs && activeWs.readyState === WebSocket.OPEN,
+      liveActive: () => fallback.isActive() === false && activeWs && activeWs.readyState === WebSocket.OPEN,
       reconnectLive: () => {
-        if (clientClosed || fallbackMode) return;
+        if (clientClosed || fallback.isActive()) return;
         reconnectRetries = 0;
         connectGemini(0);
       }
@@ -154,7 +73,7 @@ export function attachJarvisWebSocket({
     const speakViaGemini = (rawText, signal = null) => {
       (async () => {
         try {
-          for await (const b64 of aiRouter.synthesizeSpeechStream(rawText, lockedVoice, signal)) {
+          for await (const b64 of aiRouter.synthesizeSpeechStream(rawText, getLockedVoice(), signal)) {
             if (clientClosed || signal?.aborted) return;
             sendToClient({ jarvisSpeakAudio: { data: b64 } });
           }
@@ -177,12 +96,19 @@ export function attachJarvisWebSocket({
       memory.logInternal(`${role}: ${cleaned.slice(0, 180)}`);
     };
 
+    const ensureSetupNotified = () => {
+      if (!clientNotifiedSetup) {
+        clientNotifiedSetup = true;
+        sendToClient({ setupComplete: {} });
+      }
+    };
+
     const injectUploadContext = ({ processedFiles, analysis }) => {
       const fileNames = processedFiles.map((f) => f.name).join(', ');
       pushHistory('user', `[Arquivos enviados para análise: ${fileNames}]`);
       pushHistory('assistant', analysis);
 
-      if (!fallbackMode && activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
+      if (!fallback.isActive() && activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
         const parts = [];
         for (const f of processedFiles) {
           if (f.base64 && f.kind === 'image') {
@@ -207,7 +133,7 @@ export function attachJarvisWebSocket({
     const removeClient = hub.addClient(clientWs);
     const removeSpeaker = hub.addSpeaker((text) => {
       if (clientClosed) return false;
-      if (!fallbackMode && activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
+      if (!fallback.isActive() && activeReady && activeWs && activeWs.readyState === WebSocket.OPEN) {
         activeWs.send(
           JSON.stringify({
             clientContent: {
@@ -228,162 +154,32 @@ export function attachJarvisWebSocket({
       return true;
     });
 
-    const enterFallbackMode = (reason) => {
-      if (fallbackMode || clientClosed) return;
-      fallbackMode = true;
-      activeReady = false;
-      activeWs = null;
-      console.warn(`[Núcleo] Modo fallback STT -> LLM -> TTS ativado silenciosamente (${reason}).`);
-
-      if (!clientNotifiedSetup) {
-        clientNotifiedSetup = true;
-        sendToClient({ setupComplete: {} });
+    // Pipeline de fallback (STT -> intents/LLM -> TTS unificado) com estado
+    // próprio: ver src/controllers/jarvisSocket/fallbackPipeline.js.
+    const fallback = createFallbackPipeline({
+      aiRouter,
+      executeSystemTool,
+      conversationHistory,
+      sendToClient,
+      pushHistory,
+      buildFullSystemPrompt,
+      speakViaGemini,
+      isClientClosed: () => clientClosed,
+      ensureSetupNotified,
+      deactivateLive: () => {
+        activeReady = false;
+        activeWs = null;
+      },
+      onResumeLive: () => {
+        reconnectRetries = 0;
+        connectGemini(0);
       }
-
-      if (resumeTimer) clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(() => {
-        resumeTimer = null;
-        if (!clientClosed && fallbackMode && !aiRouter.isGeminiInCooldown()) {
-          console.log('[Núcleo] Tentando retomar sessão primária automaticamente...');
-          fallbackMode = false;
-          reconnectRetries = 0;
-          connectGemini(0);
-        }
-      }, 61000);
-      if (resumeTimer.unref) resumeTimer.unref();
-    };
-
-    const processFallbackSpeech = async (pcmBuffer) => {
-      if (fallbackBusy || clientClosed) return;
-      fallbackBusy = true;
-
-      try {
-        fallbackAbort = new AbortController();
-        const transcript = await aiRouter.transcribeAudioGroq(pcmBuffer, 16000, fallbackAbort.signal);
-        if (!transcript || transcript.length < 2) return;
-
-        sendToClient({ serverContent: { inputTranscription: { text: transcript } } });
-        pushHistory('user', transcript);
-
-        // Detecção de intenção local: cobre comandos de sistema, clima,
-        // timers e afins mesmo quando o LLM de fallback não tem Tool Calling.
-        const intent = detectIntent(transcript);
-        if (intent) {
-          sendToClient({ jarvisStatus: 'thinking' });
-          let intentResult;
-          try {
-            intentResult = await executeSystemTool(intent.tool, intent.args, conversationHistory);
-          } catch (err) {
-            intentResult = { success: false, error: err.message };
-          }
-          const replyText = intentResult?.success
-            ? (intentResult.message || 'Feito, senhor.')
-            : `Não consegui completar isso: ${intentResult?.error || 'erro desconhecido'}.`;
-          pushHistory('assistant', replyText);
-          sendToClient({
-            jarvisAction: {
-              id: `intent-${Date.now()}`,
-              tool: intent.tool,
-              args: intent.args,
-              result: intentResult,
-              timestamp: getBrasiliaNow().isoSaoPaulo
-            }
-          });
-          sendToClient({ serverContent: { outputTranscription: { text: replyText } } });
-          speakViaGemini(replyText, fallbackAbort?.signal);
-          sendToClient({ serverContent: { turnComplete: true } });
-          return;
-        }
-
-        // Sliding window: envia apenas os últimos 8 turnos ao LLM de fallback.
-        const recentHistory = conversationHistory.slice(-8);
-        let turnHistory = recentHistory;
-        if (shouldSearchWeb(transcript)) {
-          sendToClient({ jarvisStatus: 'searching' });
-          try {
-            const searchData = await pesquisarWeb(transcript);
-            if (searchData.results?.length > 0) {
-              const nowInfo = getBrasiliaNow();
-              const formatted = searchData.results
-                .slice(0, 5)
-                .map((r, idx) => `[${idx + 1}] ${r.title}\nResumo: ${r.snippet}\nLink: ${r.url}`)
-                .join('\n\n');
-              turnHistory = [
-                ...recentHistory.slice(0, -1),
-                {
-                  role: 'user',
-                  content: `${transcript}\n\n[Dados reais pesquisados na internet em ${nowInfo.dateStr} ${nowInfo.timeStr} (UTC-3)]:\n${formatted}\n\nResponda diretamente como J.A.R.V.I.S. usando os dados acima.`
-                }
-              ];
-            }
-          } catch {
-            // proceed without search context
-          }
-        }
-
-        const { text: reply } = await aiRouter.generateFallbackReply({
-          history: turnHistory,
-          systemPrompt: buildFullSystemPrompt(),
-          executeTool: (name, args) => executeSystemTool(name, args, conversationHistory),
-          onAction: (action) => sendToClient({ jarvisAction: action }),
-          abortSignal: fallbackAbort.signal
-        });
-
-        pushHistory('assistant', reply);
-        sendToClient({ serverContent: { outputTranscription: { text: reply } } });
-        speakViaGemini(reply, fallbackAbort?.signal);
-        sendToClient({ serverContent: { turnComplete: true } });
-      } catch (err) {
-        if (err?.name !== 'AbortError') {
-          console.error(`[Núcleo] Erro no pipeline fallback: ${err.message}`);
-        }
-      } finally {
-        fallbackBusy = false;
-        fallbackAbort = null;
-      }
-    };
-
-    const handleFallbackAudioChunk = (base64Pcm) => {
-      if (fallbackBusy) return;
-      const pcmBuffer = Buffer.from(base64Pcm, 'base64');
-      const rms = computePcm16Rms(pcmBuffer);
-
-      if (rms > 0.022 || (speechActive && rms > 0.014)) {
-        if (!speechActive) {
-          speechActive = true;
-          // Barge-in: usuário começou a falar → cancela STT/LLM em andamento.
-          if (fallbackAbort) {
-            try { fallbackAbort.abort(); } catch { /* noop */ }
-          }
-          sendToClient({ serverContent: { interrupted: true } });
-        }
-        silentChunkCount = 0;
-        vadChunks.push(pcmBuffer);
-        if (vadChunks.length > 750) {
-          const merged = Buffer.concat(vadChunks);
-          vadChunks = [];
-          speechActive = false;
-          silentChunkCount = 0;
-          processFallbackSpeech(merged);
-        }
-      } else if (speechActive) {
-        vadChunks.push(pcmBuffer);
-        silentChunkCount++;
-        // ~384ms silence window (chunks de 32ms): fim de fala rápido no fallback
-        if (silentChunkCount >= 12) {
-          const merged = Buffer.concat(vadChunks);
-          vadChunks = [];
-          speechActive = false;
-          silentChunkCount = 0;
-          if (merged.length >= 6400) processFallbackSpeech(merged);
-        }
-      }
-    };
+    });
 
     const connectGemini = (profileIndex) => {
       if (clientClosed) return;
       if (aiRouter.isGeminiInCooldown() || profileIndex >= GEMINI_LIVE_PROFILES.length) {
-        enterFallbackMode('Gemini indisponível ou em cooldown');
+        fallback.enter('Gemini indisponível ou em cooldown');
         return;
       }
 
@@ -406,14 +202,14 @@ export function attachJarvisWebSocket({
         handedOff = true;
         if (isQuota) {
           aiRouter.markGeminiCooldown(60000, reasonDesc);
-          enterFallbackMode(reasonDesc);
+          fallback.enter(reasonDesc);
           return;
         }
         if (profileIndex + 1 < GEMINI_LIVE_PROFILES.length) {
           connectGemini(profileIndex + 1);
         } else {
           aiRouter.markGeminiCooldown(60000, reasonDesc);
-          enterFallbackMode(reasonDesc);
+          fallback.enter(reasonDesc);
         }
       };
 
@@ -462,10 +258,7 @@ export function attachJarvisWebSocket({
           while (pendingMessages.length > 0) {
             upstreamWs.send(adaptOutgoingPayload(pendingMessages.shift(), profile));
           }
-          if (!clientNotifiedSetup) {
-            clientNotifiedSetup = true;
-            sendToClient(msg);
-          }
+          ensureSetupNotified();
           return;
         }
 
@@ -539,7 +332,7 @@ export function attachJarvisWebSocket({
           handedOff = true;
           console.log(`[Núcleo] Reconexão silenciosa rápida (${code})...`);
           setTimeout(() => {
-            if (!clientClosed && !fallbackMode) connectGemini(profileIndex);
+            if (!clientClosed && !fallback.isActive()) connectGemini(profileIndex);
           }, 350);
           return;
         }
@@ -578,9 +371,9 @@ export function attachJarvisWebSocket({
         const ctrl = JSON.parse(payload);
         if (ctrl?.type === 'set_voice') {
           const v = ctrl.voiceName;
-          if (VOICE_WHITELIST.has(v)) {
-            const changed = v !== lockedVoice;
-            lockedVoice = v;
+          if (isAllowedVoice(v)) {
+            const changed = v !== getLockedVoice();
+            setLockedVoice(v);
             if (changed) {
               console.log(`[VOICE SWITCH] ${v} (clique do usuário no HUD)`);
               // Propaga para TODAS as sessões vivas: atualiza a voz de cada
@@ -599,11 +392,11 @@ export function attachJarvisWebSocket({
       } catch {
         // not a control message
       }
-      if (fallbackMode) {
+      if (fallback.isActive()) {
         try {
           const parsed = JSON.parse(payload);
           if (parsed.realtimeInput?.audio?.data) {
-            handleFallbackAudioChunk(parsed.realtimeInput.audio.data);
+            fallback.handleAudioChunk(parsed.realtimeInput.audio.data);
           }
         } catch {
           // ignore malformed chunk
@@ -624,11 +417,7 @@ export function attachJarvisWebSocket({
       clientClosed = true;
       sessions.delete(session);
       clearInterval(telemetryInterval);
-      if (resumeTimer) clearTimeout(resumeTimer);
-      if (fallbackAbort) {
-        try { fallbackAbort.abort(); } catch { /* noop */ }
-        fallbackAbort = null;
-      }
+      fallback.abort();
       pushHistory('user', currentInputBuffer);
       pushHistory('assistant', currentOutputBuffer);
       currentInputBuffer = '';

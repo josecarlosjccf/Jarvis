@@ -263,6 +263,29 @@ export async function lerPaginaWeb(targetUrl) {
   }
 
   const html = await res.text();
+
+  // Extrator principal: Python + trafilatura (melhor limpeza de artigo).
+  // Se Python/deps não existirem, cai no cheerio abaixo.
+  try {
+    const { runPython } = await import('./pythonBridge.js');
+    const py = await runPython('extract_page.py', { html, url }, { timeoutMs: 25000 });
+    if (py?.ok && py.content) {
+      const payload = {
+        success: true,
+        action: 'ler_pagina_web',
+        url,
+        title: py.title || '',
+        content: py.content,
+        message: `Conteúdo extraído de "${py.title || url}".`,
+        engine: 'python-trafilatura'
+      };
+      searchCache.set(cacheKey, { ts: Date.now(), data: payload });
+      return { ...payload, cached: false };
+    }
+  } catch {
+    // segue para o fallback cheerio
+  }
+
   const $ = cheerio.load(html);
   $('script, style, noscript, iframe, svg, nav, header, footer, aside, .ads, .advertisement').remove();
 

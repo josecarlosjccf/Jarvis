@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import mammoth from 'mammoth';
 import { JARVIS_SYSTEM_PROMPT } from '../config/jarvisPrompt.js';
 import { getBrasiliaNow } from './timeSyncService.js';
+import { runPython } from './pythonBridge.js';
 
 export const MAX_UPLOAD_FILES = 5;
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -64,13 +67,34 @@ export function validateUploadBatch(files) {
   return totalBytes;
 }
 
+const truncateText = (t) => (t.length > 60000 ? t.slice(0, 60000) + '\n...[truncado]' : t);
+
+/**
+ * Extrai texto via Python (pypdf/python-docx) gravando o upload em arquivo
+ * temporário. Retorna { text, scanned } ou null se Python indisponível/falhar.
+ */
+async function extractDocumentWithPython(file, kind) {
+  const safeName = path.basename(file.originalname || 'upload').replace(/[^\w.\-]+/g, '_');
+  const tmpPath = path.join(os.tmpdir(), `jarvis_extract_${Date.now()}_${safeName}`);
+  try {
+    await fs.promises.writeFile(tmpPath, file.buffer);
+    const res = await runPython('extract_document.py', { path: tmpPath, kind }, { timeoutMs: 45000 });
+    if (!res?.ok) return null;
+    return { text: res.text || '', scanned: Boolean(res.scanned) };
+  } catch {
+    return null;
+  } finally {
+    fs.promises.unlink(tmpPath).catch(() => {});
+  }
+}
+
 export async function processUploadedFiles(files) {
   validateUploadBatch(files);
   const processed = [];
 
   for (const file of files) {
     const info = classifyUploadedFile(file);
-    if (info.kind === 'image' || info.kind === 'pdf') {
+    if (info.kind === 'image') {
       processed.push({
         name: file.originalname,
         kind: info.kind,
@@ -79,6 +103,29 @@ export async function processUploadedFiles(files) {
         base64: file.buffer.toString('base64'),
         extractedText: null
       });
+    } else if (info.kind === 'pdf') {
+      // Python extrai o texto localmente: economiza tokens de visão e funciona
+      // mesmo sem multimodal. PDF escaneado (sem camada de texto) mantém base64.
+      const py = await extractDocumentWithPython(file, 'pdf');
+      if (py && py.text && !py.scanned) {
+        processed.push({
+          name: file.originalname,
+          kind: 'pdf',
+          mimeType: info.mimeType,
+          size: file.size,
+          base64: null,
+          extractedText: truncateText(py.text)
+        });
+      } else {
+        processed.push({
+          name: file.originalname,
+          kind: 'pdf',
+          mimeType: info.mimeType,
+          size: file.size,
+          base64: file.buffer.toString('base64'),
+          extractedText: null
+        });
+      }
     } else if (info.kind === 'csv') {
       const raw = file.buffer.toString('utf8');
       processed.push({
@@ -90,8 +137,13 @@ export async function processUploadedFiles(files) {
         extractedText: raw.length > 60000 ? raw.slice(0, 60000) + '\n...[truncado]' : raw
       });
     } else if (info.kind === 'docx') {
-      const result = await mammoth.extractRawText({ buffer: file.buffer });
-      const text = (result.value || '').trim();
+      // Python (python-docx) primeiro — extrai também tabelas; mammoth é fallback.
+      const py = await extractDocumentWithPython(file, 'docx');
+      let text = py?.text || '';
+      if (!text) {
+        const result = await mammoth.extractRawText({ buffer: file.buffer });
+        text = (result.value || '').trim();
+      }
       processed.push({
         name: file.originalname,
         kind: 'docx',

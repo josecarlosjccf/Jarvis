@@ -29,12 +29,25 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 * 📝 **Notas rápidas** (`JARVIS_Server/notes.json`), 🔎 **buscar arquivo** por nome/extensão e abrir, 🌐 **clipboard traduzir/corrigir** via IA.
 * 🔌 **`pressionar_atalho`** — qualquer combinação de teclas do SO (`ctrl+c`, `ctrl+shift+esc`, `alt+tab`, `win+r`, `f5`...): Win via `keybd_event`, Linux via `xdotool`.
 * ➕ **Microextras** — 🧮 **calculadora** (matemática segura, sem `eval`), 🌍 **hora em outras cidades** (fusos do mundo), 🎲 **aleatório** (dado/moeda/número), 💬 **frase do dia** e 🔌 **energia do PC** (desligar/reiniciar/suspender/hibernar — sempre com confirmação).
+* 🐍 **Núcleo Python de IA** (`python/jarvis_ai/`) — trafilatura (leitura de páginas), pypdf/python-docx (extração de docs), calculadora AST, tradução offline Argos e denoise de áudio do STT. **100% opcional:** sem Python o J.A.R.V.I.S. funciona normal via fallbacks JS.
 * 🎙️ **Push-to-Talk** (toque no `ESPAÇO` alterna, segurar fala) e 🔇 **modo silencioso** (respostas só na legenda).
 
 ### 🌤️ Clima · ⏱️ Timers · 📄 Documentos
 * **Clima:** Open-Meteo (sem chave) + widget flutuante no HUD com previsão de dias.
 * **Timers:** em tempo real, lista/cancela por voz, alerta visual + som + aviso por voz ao zerar.
-* **Documentos:** `.txt .md .csv .json .html .pdf .docx` reais em `JARVIS_Workspace/`.
+* **Documentos:** `.txt .md .csv .json .html .pdf .docx` reais em `JARVIS_Workspace/` — PDF/DOCX têm texto extraído localmente via Python (pypdf/python-docx), economizando tokens; PDF escaneado cai no multimodal do Gemini.
+
+### 🐍 Python — onde ele atua (e onde não atua)
+| Recurso | Script | Lib | Ganho real |
+|---|---|---|---|
+| `ler_pagina_web` | `extract_page.py` | trafilatura | Extrai o artigo principal sem menus/banners — respostas mais limpas |
+| Upload PDF/DOCX | `extract_document.py` | pypdf, python-docx | Texto local → menos tokens; tabelas DOCX incluídas |
+| `calcular` | `calc_engine.py` | `ast` (stdlib) | Funções científicas: `sen/cos/tan`, `ln/log`, `fatorial`, `perm/comb`, constantes `pi/e` — sem `eval` |
+| `processar_clipboard` (traduzir) | `translate_offline.py` | argostranslate | Tradução **offline** pt↔en/es; fallback pro LLM se par ausente |
+| STT do modo fallback | `audio_denoise.py` | noisereduce | Denoise no PCM antes do Groq — transcrição melhor com ruído |
+
+> ⚠️ **Tudo tem fallback:** se Python ou as deps não existirem, o `pythonBridge.js` retorna `null` e o fluxo JS original assume. O servidor nunca depende do Python.
+> 📦 **Auto-instalação:** `Iniciar_JARVIS.bat`/`.sh` instalam `python/jarvis_ai/requirements.txt` + pacotes de idioma Argos na primeira execução (marker `.deps_ready`).
 
 ### 🎨 Interface (Liquid Glass Ultra-Dark Neon)
 * Fundo `#020206`–`#05030b` com **aurora/orbes pulsantes** e deriva de cor lenta (**64s**: ciano → violeta → magenta → azul → esmeralda) via `@property`.
@@ -49,16 +62,24 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 ```text
 Assistente pessoal/
 ├── server.js                  # Bootstrap Express + WebSocket
+├── Iniciar_JARVIS.bat/.sh     # Boot + auto-install deps Node E Python
+├── python/jarvis_ai/          # Núcleo Python de IA (scripts JSON stdin→stdout)
+│   ├── extract_page.py        #   trafilatura — artigo principal de páginas
+│   ├── extract_document.py    #   pypdf/python-docx — texto de PDF/DOCX
+│   ├── calc_engine.py         #   calculadora AST (funções científicas)
+│   ├── audio_denoise.py       #   noisereduce — PCM p/ STT do fallback
+│   ├── translate_offline.py   #   argostranslate — tradução offline
+│   └── requirements.txt       #   deps (auto-install nos scripts de boot)
 ├── JARVIS_Server/config/appsConfig.js  # apps, sites, BROWSERS, aliases de janela
 ├── JARVIS_Server/{memory,timers,logs}/ # dados internos (gitignored)
 ├── JARVIS_Workspace/          # documentos gerados (gitignored)
 ├── public/                    # View (HUD)
 └── src/
-    ├── config/    env.js, jarvisPrompt.js (prompt + TOOL_SPECS)
-    ├── models/    document, hardware, memory, systemControl, timer, weather, workspace
-    ├── controllers/ document, jarvisSocket, system, timer, tool, weather
+    ├── config/    env.js, jarvisPrompt.js (prompt), toolSpecs.js (+ toolSpecs/)
+    ├── models/    document, hardware, memoryModel(+memory/), systemControlModel(+systemControl/), timer, weather, workspace
+    ├── controllers/ document, jarvisSocketController(+jarvisSocket/), system, timer, tool, weather
     ├── routes/    apiRoutes.js, uploadRoutes.js
-    └── services/  aiRouter, fileAnalyzer, intentService, sessionHub, timeSync, webSearch
+    └── services/  aiRouter, fileAnalyzer, intentService, pythonBridge, sessionHub, timeSync, webSearch
 ```
 
 ---
@@ -69,6 +90,7 @@ Assistente pessoal/
 * **Node.js 18+** (recomendado 20+)
 * Navegador **Brave** (recomendado; sem ele usa o padrão do SO)
 * Chaves no `.env` — veja `.env.example` (pelo menos Gemini; Groq/HF opcionais)
+* **Python 3.10+** *(opcional)* — habilita o núcleo de IA em `python/jarvis_ai/`; `Iniciar_JARVIS.bat`/`.sh` instalam as dependências automaticamente na primeira execução
 
 ### 🪟 Windows
 ```bat

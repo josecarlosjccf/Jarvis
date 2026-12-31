@@ -1,0 +1,8 @@
+# Dependências do núcleo Python do J.A.R.V.I.S.
+# Instaladas automaticamente por Iniciar_JARVIS.bat / Iniciar_JARVIS.sh
+trafilatura>=1.6.0
+pypdf>=4.0.0
+python-docx>=1.1.0
+argostranslate>=1.9.6
+noisereduce>=3.0.0
+numpy>=1.26.0
