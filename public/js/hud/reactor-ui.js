@@ -1,11 +1,11 @@
 const STATE_META = {
-  standby: { label: 'PRONTO', rgb: [167, 139, 250], hex: '#a78bfa' },
-  listening: { label: 'OUVINDO', rgb: [52, 211, 153], hex: '#34d399' },
-  thinking: { label: 'PENSANDO', rgb: [251, 191, 36], hex: '#fbbf24' },
-  searching: { label: 'CONSULTANDO REDE...', rgb: [34, 211, 238], hex: '#22d3ee' },
-  criando_arquivo: { label: 'CRIANDO ARQUIVO...', rgb: [255, 176, 0], hex: '#ffb000' },
-  construindo_arquivo: { label: 'CONSTRUINDO ARQUIVO...', rgb: [255, 176, 0], hex: '#ffb000' },
-  speaking: { label: 'FALANDO', rgb: [244, 114, 182], hex: '#f472b6' }
+  standby: { label: 'STANDBY', rgb: [0, 229, 255], hex: '#00e5ff' },
+  listening: { label: 'LISTENING', rgb: [0, 255, 136], hex: '#00ff88' },
+  thinking: { label: 'THINKING', rgb: [0, 229, 255], hex: '#00e5ff' },
+  searching: { label: 'SEARCHING', rgb: [0, 170, 255], hex: '#00aaff' },
+  criando_arquivo: { label: 'CREATING FILE', rgb: [255, 170, 0], hex: '#ffaa00' },
+  construindo_arquivo: { label: 'BUILDING FILE', rgb: [255, 170, 0], hex: '#ffaa00' },
+  speaking: { label: 'SPEAKING', rgb: [255, 51, 102], hex: '#ff3366' }
 };
 
 const TICK_COUNT = 44;
@@ -234,19 +234,19 @@ export class ReactorUI {
 
     ctx.clearRect(0, 0, w, h);
 
-    // Núcleo roxo <-> rosa choque: troca de matiz contínua e lenta
+    // Núcleo ciano <-> azul esverdeado: troca de matiz contínua e lenta
     const hueMix = 0.5 + 0.5 * Math.sin(time * 0.35);
-    const coreR = Math.round(124 + (255 - 124) * hueMix);   // 124 -> 255
-    const coreG = Math.round(58 * (1 - hueMix * 0.75));     // 58 -> ~14
-    const coreB = Math.round(237 * (1 - hueMix * 0.35) + 120 * hueMix * 0.35);
+    const coreR = Math.round(0 + (0 * hueMix));           // 0 -> 0
+    const coreG = Math.round(229 + (170 - 229) * hueMix);  // 229 -> 170
+    const coreB = Math.round(255 * (1 - hueMix * 0.3));    // 255 -> 178
 
-    const baseR = 120 + energy * 26 + Math.sin(time * 1.7) * 4;
+    const baseR = 0 + energy * 20 + Math.sin(time * 1.7) * 4;
 
-    // 1. Halo profundo roxo/rosa (sempre escuro, nunca neon claro)
+    // 1. Halo profundo ciano/azul (sempre escuro, nunca neon claro)
     const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, baseR * 2.6);
     halo.addColorStop(0, `rgba(${coreR}, ${coreG}, ${coreB}, ${0.34 + energy * 0.3})`);
-    halo.addColorStop(0.45, `rgba(${coreR * 0.6 | 0}, ${coreG}, ${coreB * 0.8 | 0}, ${0.14 + energy * 0.14})`);
-    halo.addColorStop(1, 'rgba(20, 4, 30, 0)');
+    halo.addColorStop(0.45, `rgba(${coreR}, ${coreG * 0.8 | 0}, ${coreB * 0.7 | 0}, ${0.14 + energy * 0.14})`);
+    halo.addColorStop(1, 'rgba(0, 20, 40, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
     ctx.arc(cx, cy, baseR * 2.6, 0, TAU);

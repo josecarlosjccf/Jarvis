@@ -3,284 +3,268 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>J.A.R.V.I.S. — Neural Interface</title>
+  <title>J.A.R.V.I.S. — AI Command Center</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&family=Orbitron:wght@500;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Segoe+UI:wght@400;500;600&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/main.css" />
 </head>
 <body>
   <div class="shell">
-    <!-- ===== HEADER ===== -->
-    <header class="header">
-      <div class="header-left">
-        <div class="logo">
-          <span class="logo-indicator" id="connDot"></span>
-          <span class="logo-text display">JARVIS</span>
+    <!-- ===== TOPBAR ===== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-dot" id="connDot"></span>
+          <span class="brand-name display">JARVIS</span>
         </div>
-        <span class="logo-subtitle mono dim">NEURAL INTERFACE v2.0</span>
+        <span class="brand-sub mono dim">AI COMMAND CENTER</span>
       </div>
       
-      <div class="header-center">
-        <div class="stats-row mono" id="hwTelemetry">
-          <span class="stat"><span class="dim">CPU</span> <b id="cpuVal">--</b></span>
-          <span class="stat"><span class="dim">GPU</span> <b id="gpuVal">--</b></span>
-          <span class="stat"><span class="dim">RAM</span> <b id="ramVal">--</b></span>
+      <div class="topbar-right">
+        <div class="telemetry mono" id="hwTelemetry">
+          <span class="tel-item"><span class="dim">CPU</span> <b id="cpuVal">--</b></span>
+          <span class="tel-item"><span class="dim">GPU</span> <b id="gpuVal">--</b></span>
+          <span class="tel-item"><span class="dim">RAM</span> <b id="ramVal">--</b></span>
         </div>
-      </div>
-      
-      <div class="header-right">
-        <div class="time-display mono" id="hudClock">
+        <div class="clock mono" id="hudClock">
           <b id="clockTime">--:--</b>
-          <span class="dim">UTC-3</span>
+          <span class="dim">BRT</span>
         </div>
-        <button id="silentBtn" class="icon-btn" type="button" title="Silent mode">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          </svg>
-        </button>
-        <div class="status-indicator" id="statusPill" data-state="standby">
+        <button id="silentBtn" class="icon-btn" type="button" title="Silent mode">🔊</button>
+        <div class="status-badge" id="statusPill" data-state="standby">
           <span class="status-dot"></span>
           <span id="statusText">ONLINE</span>
         </div>
       </div>
     </header>
 
-    <!-- ===== MAIN GRID ===== -->
+    <!-- ===== MAIN GRID (3 colunas, fixo sem rolagem) ===== -->
     <main class="main-grid">
-      <!-- SIDEBAR ESQUERDA -->
-      <aside class="sidebar sidebar-left">
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">CORE STATUS</h4>
-            <span class="badge mono success">ACTIVE</span>
-          </div>
-          <div class="panel-content">
-            <div class="data-row">
+      <!-- COLUNA ESQUERDA -->
+      <aside class="col-left">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">AI CORE</h3>
+            <span class="tag mono success">ACTIVE</span>
+          </header>
+          <div class="card-body">
+            <div class="stat-row">
               <span class="dim">Model</span>
               <span class="mono">gemini-3.1-flash</span>
             </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Latency</span>
               <span class="mono success" id="latencyVal">-- ms</span>
             </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Tokens</span>
               <span class="mono" id="tokensVal">--</span>
-            </div>
-            <div class="data-row">
-              <span class="dim">Context</span>
-              <span class="mono">128K</span>
             </div>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">ACTIVE TASKS</h4>
-            <span class="badge mono" id="agentCount">0</span>
-          </div>
-          <div class="panel-content">
-            <ul class="task-list" id="agentList">
-              <li class="dim">No active tasks</li>
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">ACTIVE AGENTS</h3>
+            <span class="tag mono" id="agentCount">0</span>
+          </header>
+          <div class="card-body">
+            <ul class="agent-list" id="agentList">
+              <li class="dim">No active agents</li>
             </ul>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">SYSTEM INFO</h4>
-            <span class="badge mono success">OK</span>
-          </div>
-          <div class="panel-content">
-            <div class="data-row">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">SYSTEM</h3>
+            <span class="tag mono success">OK</span>
+          </header>
+          <div class="card-body">
+            <div class="stat-row">
               <span class="dim">Uptime</span>
               <span class="mono" id="uptimeVal">--</span>
             </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Memory</span>
               <span class="mono" id="memVal">--</span>
             </div>
-            <div class="data-row">
-              <span class="dim">Storage</span>
-              <span class="mono">45% used</span>
-            </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Network</span>
-              <span class="mono success">Connected</span>
+              <span class="mono success">CONNECTED</span>
             </div>
           </div>
         </section>
       </aside>
 
-      <!-- CENTRO PRINCIPAL -->
-      <section class="center-stage">
+      <!-- COLUNA CENTRAL -->
+      <section class="col-center">
         <!-- Reactor Core -->
-        <div class="reactor-container">
-          <div class="reactor-visual" id="reactorWrapper" data-state="standby">
+        <div class="reactor-section">
+          <div class="reactor-wrapper" id="reactorWrapper" data-state="standby">
             <canvas id="coreCanvas"></canvas>
-            <div class="reactor-orbits">
-              <span class="orbit orbit-1"></span>
-              <span class="orbit orbit-2"></span>
-              <span class="orbit orbit-3"></span>
+            <div class="reactor-rings">
+              <span class="ring r1"></span>
+              <span class="ring r2"></span>
+              <span class="ring r3"></span>
             </div>
-            <div class="reactor-state mono" id="reactorStateLabel">STANDBY</div>
+            <div class="reactor-label mono" id="reactorStateLabel">STANDBY</div>
           </div>
           <canvas id="waveCanvas"></canvas>
         </div>
 
-        <!-- Provider Status -->
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">PROVIDER STATUS</h4>
-            <span class="badge mono success">READY</span>
-          </div>
-          <div class="panel-content grid-2">
-            <div class="data-row">
-              <span class="dim">Primary</span>
+        <!-- LLM Status -->
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">LLM STATUS</h3>
+            <span class="tag mono success">READY</span>
+          </header>
+          <div class="card-body grid-2">
+            <div class="stat-row">
+              <span class="dim">Provider</span>
               <span class="mono">Gemini</span>
             </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Fallback</span>
               <span class="mono dim">Groq → HF</span>
             </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Rate Limit</span>
               <span class="mono success">0%</span>
             </div>
-            <div class="data-row">
+            <div class="stat-row">
               <span class="dim">Queue</span>
               <span class="mono">0 pending</span>
             </div>
           </div>
         </section>
 
-        <!-- Communication Log -->
-        <section class="panel glass flex-grow">
-          <div class="panel-header">
-            <h4 class="display primary">COMMUNICATION LOG</h4>
-            <span class="badge mono pulse">LIVE</span>
-          </div>
-          <div class="panel-content">
-            <div class="log-feed" id="transcriptFeed">
-              <div class="log-entry dim">System initialized. Awaiting input...</div>
+        <!-- Live Intelligence Feed -->
+        <section class="card glass flex-grow">
+          <header class="card-header">
+            <h3 class="display primary">LIVE INTELLIGENCE FEED</h3>
+            <span class="tag mono pulse">LIVE</span>
+          </header>
+          <div class="card-body">
+            <div class="feed" id="transcriptFeed">
+              <div class="feed-empty dim">Waiting for input...</div>
             </div>
           </div>
         </section>
 
-        <!-- Activity Timeline -->
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">ACTIVITY TIMELINE</h4>
-          </div>
-          <div class="panel-content">
+        <!-- Mission Timeline -->
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">MISSION TIMELINE</h3>
+          </header>
+          <div class="card-body">
             <div class="timeline" id="missionTimeline">
-              <div class="timeline-entry">
-                <span class="timeline-marker"></span>
-                <span class="timeline-text dim">System ready</span>
+              <div class="timeline-item">
+                <span class="timeline-dot"></span>
+                <span class="timeline-text dim">System initialized</span>
               </div>
             </div>
           </div>
         </section>
 
         <!-- Voice Control -->
-        <div class="voice-control">
-          <button id="micBtn" class="voice-btn glass-highlight" type="button">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <div class="voice-deck">
+          <button id="micBtn" class="mic-btn glass-highlight" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
             </svg>
-            <span id="micBtnLabel">ACTIVATE</span>
+            <span id="micBtnLabel">ACTIVATE VOICE</span>
           </button>
-          <p class="hint dim" id="micHint">Press and hold to speak</p>
+          <p class="dim" id="micHint">Tap and hold to speak</p>
         </div>
       </section>
 
-      <!-- SIDEBAR DIREITA -->
-      <aside class="sidebar sidebar-right">
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">MEMORY</h4>
-            <span class="badge mono" id="historyCount">0</span>
-          </div>
-          <div class="panel-content">
+      <!-- COLUNA DIREITA -->
+      <aside class="col-right">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">MEMORY INSIGHTS</h3>
+            <span class="tag mono" id="historyCount">0</span>
+          </header>
+          <div class="card-body">
             <ul class="list" id="historyList">
-              <li class="dim">No memories</li>
+              <li class="dim">No recent memories</li>
             </ul>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">FILES</h4>
-            <button id="refreshFilesBtn" class="refresh-btn mono">↻</button>
-          </div>
-          <div class="panel-content">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">FILES</h3>
+            <button id="refreshFilesBtn" class="mini-btn mono">↻</button>
+          </header>
+          <div class="card-body">
             <ul class="list" id="filesList">
               <li class="dim">No files</li>
             </ul>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">UPLOAD</h4>
-            <span class="badge mono" id="uploadQuotaText">0/5</span>
-          </div>
-          <div class="panel-content">
-            <div class="progress-bar"><i id="uploadQuotaBar"></i></div>
-            <div class="upload-area" id="dropZone" tabindex="0">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">UPLOAD</h3>
+            <span class="tag mono" id="uploadQuotaText">0/5</span>
+          </header>
+          <div class="card-body">
+            <div class="quota-bar"><i id="uploadQuotaBar"></i></div>
+            <div class="drop-zone" id="dropZone" tabindex="0">
               <input type="file" id="fileInput" multiple accept="image/*,.pdf,.csv,.docx" hidden />
-              <span class="upload-icon">📁</span>
-              <span class="upload-label">Drop files</span>
-              <span class="upload-hint dim">img · pdf · csv · docx</span>
+              <span class="drop-icon">⇪</span>
+              <span class="drop-text">Drop files here</span>
+              <span class="drop-sub dim">img · pdf · csv · docx</span>
             </div>
-            <div class="file-chips" id="uploadChips"></div>
-            <div class="upload-form" id="uploadActions" hidden>
-              <input id="uploadPromptInput" class="glass mono" placeholder="Ask anything (optional)..." />
-              <button id="analyzeBtn" class="action-btn">PROCESS</button>
+            <div class="upload-chips" id="uploadChips"></div>
+            <div class="upload-actions" id="uploadActions" hidden>
+              <input id="uploadPromptInput" class="glass mono" placeholder="Question (optional)..." />
+              <button id="analyzeBtn" class="btn-primary">ANALYZE</button>
             </div>
-            <div class="upload-output" id="analysisResult" hidden></div>
+            <div class="upload-result" id="analysisResult" hidden></div>
             <div id="uploadAlert" hidden></div>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">ACTIONS</h4>
-          </div>
-          <div class="panel-content">
-            <div class="action-grid">
-              <button class="action-card glass mono" data-cmd="weather">WEATHER</button>
-              <button class="action-card glass mono" data-cmd="time">TIME</button>
-              <button class="action-card glass mono" data-cmd="system">SYSTEM</button>
-              <button class="action-card glass mono" data-cmd="clear">CLEAR</button>
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">QUICK COMMANDS</h3>
+          </header>
+          <div class="card-body">
+            <div class="cmd-grid">
+              <button class="cmd-btn glass mono" data-cmd="weather">WEATHER</button>
+              <button class="cmd-btn glass mono" data-cmd="time">TIME</button>
+              <button class="cmd-btn glass mono" data-cmd="system">SYSTEM</button>
+              <button class="cmd-btn glass mono" data-cmd="clear">CLEAR</button>
             </div>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">NETWORK</h4>
-            <span class="badge mono success">ON</span>
-          </div>
-          <div class="panel-content">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">NETWORK</h3>
+            <span class="tag mono success">ON</span>
+          </header>
+          <div class="card-body">
             <a id="networkUrlLink" href="#" class="mono link">--</a>
-            <button id="copyUrlBtn" class="copy-btn mono">COPY URL</button>
-            <div class="path-display mono dim" id="workspacePathText"></div>
+            <button id="copyUrlBtn" class="mini-btn mono wide">COPY URL</button>
+            <div class="workspace-path mono dim" id="workspacePathText"></div>
           </div>
         </section>
 
-        <section class="panel glass">
-          <div class="panel-header">
-            <h4 class="display primary">VOICE SETTINGS</h4>
-          </div>
-          <div class="panel-content">
+        <section class="card glass">
+          <header class="card-header">
+            <h3 class="display primary">VOICE</h3>
+          </header>
+          <div class="card-body">
             <select id="ttsVoiceSelect" class="select mono">
               <option value="Charon">Male — Charon</option>
               <option value="Aoede">Female — Aoede</option>
@@ -292,28 +276,28 @@
   </div>
 
   <!-- Weather Widget -->
-  <div class="widget weather glass" id="weatherWidget" hidden>
-    <button class="widget-close" id="weatherClose">✕</button>
-    <div class="widget-main">
-      <span class="widget-icon" id="weatherIcon">⛅</span>
+  <div class="weather-widget glass" id="weatherWidget" hidden>
+    <button class="weather-close" id="weatherClose">✕</button>
+    <div class="weather-main">
+      <span class="weather-icon" id="weatherIcon">⛅</span>
       <div>
         <b id="weatherCity">--</b>
         <span class="dim" id="weatherCond">--</span>
       </div>
-      <b class="widget-temp" id="weatherTemp">--°</b>
+      <b class="weather-temp" id="weatherTemp">--°</b>
     </div>
-    <div class="widget-details mono">
+    <div class="weather-meta mono">
       <span>FEELS <b id="weatherFeels">--</b></span>
       <span>HUM <b id="weatherHum">--</b></span>
       <span>RAIN <b id="weatherPrecip">--</b></span>
     </div>
-    <div class="widget-forecast" id="weatherDays"></div>
+    <div class="weather-forecast" id="weatherDays"></div>
   </div>
 
-  <!-- Timer Widget -->
-  <div class="widget timer glass" id="timerAlert" hidden>
-    <div class="timer-content">
-      <span class="timer-indicator"></span>
+  <!-- Timer Alert -->
+  <div class="timer-alert glass" id="timerAlert" hidden>
+    <div class="timer-box">
+      <span class="timer-dot"></span>
       <div>
         <strong class="display">TIMER</strong>
         <span id="timerAlertLabel">complete</span>
