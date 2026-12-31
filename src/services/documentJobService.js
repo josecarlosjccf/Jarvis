@@ -16,7 +16,7 @@ const SECTION_PROMPT = `Você é o redator do J.A.R.V.I.S. Escreva APENAS o cont
 REGRAS DE EXTENSÃO (OBRIGATÓRIAS):
 - 4 a 5 parágrafos de texto corrido, cada um com 7 a 15 linhas.
 - NUNCA entregue 1-2 parágrafos nem parágrafos de 1-2 linhas.
-- Tabelas markdown (| col | col | + |---|---|) e blocos \`\`\`grafico {"type":"bar|line|pie|scatter","title":"...","labels":[...],"values":[...]} são OBRIGATÓRIOS quando a seção envolver dados, números, comparações, cronogramas, custos, rendimentos ou séries — não economize.
+- Tabelas markdown (| Coluna A | Coluna B | na primeira linha, |---|---| na segunda, dados nas linhas seguintes) são OBRIGATÓRIAS em qualquer seção sobre cronograma, comparações, custos, rendimentos, resultados, estatísticas ou dados — não economize. Inclua AO MENOS UMA tabela por seção que envolva dados.
 - Se a seção for Referências, liste as referências no formato ABNT (AUTOR. Título. Local: Editora, ano.) usando as fontes pesquisadas.
 - Responda APENAS com o conteúdo da seção em markdown-lite (# apenas se for título, ## para subseções internas). Sem introduções, sem "(continua...)", sem cercas de código envolvendo tudo.
 - Português do Brasil, tom formal/técnico.`;
@@ -66,8 +66,11 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
 
   async function generateContent({ filename, title, format, content, opts }) {
     const brief = String(content ?? '').trim();
-    // Conteúdo já substancial e estruturado -> usa direto (economiza LLM).
-    const looksComplete = brief.length > 900 && /#{1,3}\s|\|.*\||```grafico/.test(brief);
+    // Só pula o LLM se o conteúdo for realmente um documento completo
+    // (>8000 chars E com tabela/gráfico). O Live escreve resumos de ~1-2k
+    // chars com ## — esses PRECISAM passar pelo pipeline de expansão.
+    const looksComplete = brief.length > 8000 &&
+      (/```grafico/.test(brief) || (brief.match(/\|[^\n]*\|/g) || []).length >= 3);
     if (looksComplete) return { text: brief, engine: 'provided' };
 
     // Pesquisa fontes na web antes de redigir (estudos/pesquisas saem

@@ -26,10 +26,17 @@ export function parseInlineRuns(text) {
 }
 
 function isTableRow(line) {
-  return /^\|.*\|\s*$/.test(line) && line.includes('|', 1);
+  // Aceita "| a | b |" e também "a | b" (LLM às vezes omite pipes externos).
+  const t = String(line || '').trim();
+  if (!t.includes('|')) return false;
+  if (/^\|.*\|\s*$/.test(t)) return true;
+  // Sem pipes externos: exige >=2 pipes e nada que pareça prosa longa.
+  return (t.match(/\|/g) || []).length >= 2 && t.length < 400;
 }
 function isTableSep(line) {
-  return /^\|?[\s:|-]+\|?$/.test(line) && line.includes('-');
+  const t = String(line || '').trim();
+  // Separador markdown: |---|---| ou ---|---|--- (com ou sem pipes externos)
+  return /^[\s|:-]*-[\s|:-]*$/.test(t) && t.includes('-');
 }
 function splitTableRow(line) {
   return line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
@@ -99,7 +106,12 @@ export function parseContentBlocks(content) {
     }
     if (/^:::\s*$/.test(line)) { flushList(); continue; }
 
-    if (!line) { flushList(); continue; }
+    if (!line) {
+      flushList();
+      const prev = blocks[blocks.length - 1];
+      if (prev?.type === 'table_start') closeTable(prev);
+      continue;
+    }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) { flushList(); continue; }
 
     const heading = line.match(/^(#{1,4})\s+(.+)/);
@@ -108,17 +120,20 @@ export function parseContentBlocks(content) {
       blocks.push({ type: 'heading', level: heading[1].length, text: stripMarkdown(heading[2]) });
       continue;
     }
-    // Tabela markdown: | a | b | seguida de |---|---|
-    if (isTableRow(line)) {
-      flushList(); flushDestaque();
-      blocks.push({ type: 'table_start', rows: [splitTableRow(line)] });
-      continue;
-    }
+    // Continuação de tabela: a linha anterior abriu table_start —
+    // consome separador e linhas de dados ANTES de abrir tabela nova.
     const lastBlock = blocks[blocks.length - 1];
     if (lastBlock?.type === 'table_start') {
       if (isTableSep(line)) continue;
       if (isTableRow(line)) { lastBlock.rows.push(splitTableRow(line)); continue; }
       closeTable(lastBlock);
+    }
+
+    // Tabela markdown: primeira linha de dados (| a | b | ou a | b)
+    if (isTableRow(line) && !isTableSep(line)) {
+      flushList(); flushDestaque();
+      blocks.push({ type: 'table_start', rows: [splitTableRow(line)] });
+      continue;
     }
 
     const quote = line.match(/^>\s?(.*)/);
