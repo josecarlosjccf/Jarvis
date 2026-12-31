@@ -1,19 +1,77 @@
-/* REACTOR v3 — brilho do núcleo por estado */
-.reactor { filter: drop-shadow(0 0 38px rgba(192, 132, 252, 0.2)); transition: filter 0.5s; }
-.reactor[data-state='listening'] { filter: drop-shadow(0 0 52px rgba(var(--neon-g-rgb), 0.32)); }
-.reactor[data-state='thinking'] { filter: drop-shadow(0 0 52px rgba(255, 209, 102, 0.3)); }
-.reactor[data-state='searching'] { filter: drop-shadow(0 0 52px rgba(var(--neon-c-rgb), 0.32)); }
-.reactor[data-state='speaking'] { filter: drop-shadow(0 0 56px rgba(var(--neon-r-rgb), 0.36)); }
-.reactor[data-state='criando_arquivo'],
-.reactor[data-state='construindo_arquivo'] { filter: drop-shadow(0 0 58px rgba(var(--neon-o-rgb), 0.4)); }
+/* REACTOR — Estados visuais com paleta roxo/primária */
 
-/* Anéis acompanham o estado */
-.reactor[data-state='listening'] .rings i { border-color: rgba(var(--neon-g-rgb), 0.3); }
-.reactor[data-state='thinking'] .rings i { border-color: rgba(255, 209, 102, 0.3); }
-.reactor[data-state='searching'] .rings i { border-color: rgba(var(--neon-c-rgb), 0.32); }
-.reactor[data-state='speaking'] .rings i { border-color: rgba(var(--neon-r-rgb), 0.34); }
-.reactor[data-state='criando_arquivo'] .rings i,
-.reactor[data-state='construindo_arquivo'] .rings i { border-color: rgba(var(--neon-o-rgb), 0.4); }
-.reactor[data-state='speaking'] .r1 { animation-duration: 20s; }
-.reactor[data-state='criando_arquivo'] .r1,
-.reactor[data-state='construindo_arquivo'] .r1 { animation-duration: 13s; }
+.reactor-visual[data-state="standby"] .orbit {
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+.reactor-visual[data-state="listening"] .orbit {
+  border-color: var(--success);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.4);
+  animation-duration: 6s;
+}
+
+.reactor-visual[data-state="thinking"] .orbit,
+.reactor-visual[data-state="searching"] .orbit {
+  border-color: var(--primary);
+  box-shadow: 0 0 10px var(--primary-glow);
+  animation-duration: 4s;
+}
+
+.reactor-visual[data-state="speaking"] .orbit {
+  border-color: var(--danger);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
+  animation-duration: 3s;
+}
+
+.reactor-visual[data-state="criando_arquivo"] .orbit,
+.reactor-visual[data-state="construindo_arquivo"] .orbit {
+  border-color: var(--info);
+  box-shadow: 0 0 10px rgba(6, 182, 212, 0.4);
+  animation-duration: 5s;
+}
+
+/* Label do reactor */
+.reactor-state {
+  transition: color 0.35s var(--ease-out), text-shadow 0.35s var(--ease-out);
+}
+
+.reactor-visual[data-state="listening"] .reactor-state {
+  color: var(--success);
+  text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+}
+
+.reactor-visual[data-state="thinking"] .reactor-state,
+.reactor-visual[data-state="searching"] .reactor-state {
+  color: var(--primary);
+  text-shadow: 0 0 10px var(--primary-glow);
+}
+
+.reactor-visual[data-state="speaking"] .reactor-state {
+  color: var(--danger);
+  text-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+}
+
+.reactor-visual[data-state="criando_arquivo"] .reactor-state,
+.reactor-visual[data-state="construindo_arquivo"] .reactor-state {
+  color: var(--info);
+  text-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+}
+
+/* Voice button states */
+.voice-btn.active {
+  background: linear-gradient(135deg, var(--success), #059669);
+  color: white;
+  box-shadow: 0 0 24px rgba(16, 185, 129, 0.5);
+}
+
+.voice-btn.thinking {
+  background: linear-gradient(135deg, var(--primary), #7c3aed);
+  color: white;
+  box-shadow: 0 0 24px var(--primary-glow);
+}
+
+.voice-btn.speaking {
+  background: linear-gradient(135deg, var(--danger), #dc2626);
+  color: white;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.5);
+}

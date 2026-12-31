@@ -1,57 +1,47 @@
-/* WIDGETS v3 — clima flutuante + alerta de timer */
+/* WIDGETS — Clima e Timer com paleta roxo/primária */
 
-.wx {
-  position: fixed; top: 70px; right: 18px; z-index: 40;
-  width: 220px; padding: 14px 16px; border-radius: var(--r-m);
-  animation: wxIn 0.45s var(--ease-pop);
+/* Weather Widget */
+.widget.weather {
+  top: 85px;
+  right: 20px;
+  width: 300px;
+  padding: 18px;
 }
-.wx.hiding { animation: wxOut 0.28s ease forwards; pointer-events: none; }
-@keyframes wxIn { from { opacity: 0; transform: translateX(22px) scale(0.95); } }
-@keyframes wxOut { to { opacity: 0; transform: translateX(22px) scale(0.95); } }
-.wx-x { position: absolute; top: 7px; right: 9px; background: none; border: none; color: var(--tx-faint); cursor: pointer; font-size: 0.75rem; padding: 3px; }
-.wx-x:hover { color: var(--tx); }
-.wx-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.wx-ico { font-size: 1.7rem; animation: wxFloat 4.5s ease-in-out infinite; }
-@keyframes wxFloat { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-3px) rotate(5deg); } }
-.wx-top div { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.wx-top b { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wx-top i { font-style: normal; font-size: 0.6rem; color: var(--tx-dim); }
-.wx-temp { font-family: 'JetBrains Mono', monospace; font-size: 1.3rem; color: var(--neon-o); }
-.wx-meta { display: flex; gap: 10px; font-size: 0.58rem; color: var(--tx-dim); margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.07); }
-.wx-meta b { color: var(--tx); font-weight: 600; }
-.wx-days { display: flex; gap: 6px; overflow: hidden; }
-.weather-day {
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 7px 9px; border-radius: var(--r-s); flex-shrink: 0; min-width: 46px;
-  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
-}
-.wd-name { font-size: 0.52rem; font-weight: 700; letter-spacing: 0.1em; color: var(--tx-dim); text-transform: uppercase; }
-.wd-icon { font-size: 1rem; }
-.wd-temp { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; }
-.wd-precip { font-size: 0.52rem; color: var(--neon-c); font-family: 'JetBrains Mono', monospace; }
 
-/* Timer alert */
-.talert { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 60; }
-.talert-box {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 20px; border-radius: var(--r-m);
-  border-color: rgba(255, 209, 102, 0.5);
-  animation: talertIn 0.4s var(--ease-pop);
+.widget-close:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: var(--danger);
+  color: var(--danger);
 }
-.talert-box.leaving { animation: talertOut 0.28s ease forwards; }
-@keyframes talertIn { from { opacity: 0; transform: translateY(18px) scale(0.94); } }
-@keyframes talertOut { to { opacity: 0; transform: translateY(14px) scale(0.95); } }
-.talert-dot {
-  width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
-  background: #ffd166; box-shadow: 0 0 12px #ffd166;
-  animation: breathe 1.3s ease-in-out infinite;
-}
-.talert-box strong { display: block; font-size: 0.68rem; letter-spacing: 0.22em; color: #ffd166; }
-.talert-box span { font-size: 0.76rem; color: var(--tx); }
-#timerAlertClose { background: none; border: none; color: var(--tx-dim); cursor: pointer; font-size: 0.85rem; padding: 4px; }
-#timerAlertClose:hover { color: var(--tx); }
 
-@media (max-width: 720px) {
-  .wx { width: 190px; right: 10px; }
-  .tele { display: none; }
+.widget-temp {
+  font-size: 38px;
+  color: var(--primary);
+  text-shadow: 0 0 16px var(--primary-glow);
+}
+
+.widget-details {
+  border-top-color: var(--primary-dim);
+  border-bottom-color: var(--primary-dim);
+}
+
+/* Timer Widget */
+.widget.timer {
+  z-index: 2000;
+}
+
+.timer-indicator {
+  background: var(--warning);
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+}
+
+.timer-content strong {
+  font-size: var(--text-xl);
+  color: var(--primary);
+}
+
+.timer-content button:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: var(--danger);
+  color: var(--danger);
 }
