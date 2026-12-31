@@ -29,7 +29,7 @@ Assistente pessoal de voz em tempo real inspirado no J.A.R.V.I.S., com HUD futur
 * 📝 **Notas rápidas** (`JARVIS_Server/notes.json`), 🔎 **buscar arquivo** por nome/extensão e abrir, 🌐 **clipboard traduzir/corrigir** via IA.
 * 🔌 **`pressionar_atalho`** — qualquer combinação de teclas do SO (`ctrl+c`, `ctrl+shift+esc`, `alt+tab`, `win+r`, `f5`...): Win via `keybd_event`, Linux via `xdotool`.
 * ➕ **Microextras** — 🧮 **calculadora** (matemática segura, sem `eval`), 🌍 **hora em outras cidades** (fusos do mundo), 🎲 **aleatório** (dado/moeda/número), 💬 **frase do dia** e 🔌 **energia do PC** (desligar/reiniciar/suspender/hibernar — sempre com confirmação).
-* 🐍 **Núcleo Python de IA** (`python/jarvis_ai/`) — trafilatura (leitura de páginas), pypdf/python-docx (extração de docs), calculadora AST, tradução offline Argos e denoise de áudio do STT. **100% opcional:** sem Python o J.A.R.V.I.S. funciona normal via fallbacks JS.
+* 🐍 **Núcleo Python de IA** (`python/jarvis_ai/`) — buscas web, leitura de páginas, clima, parsing de documentos, calculadora científica, tradução offline Argos e denoise do STT. **100% opcional:** sem Python o J.A.R.V.I.S. funciona normal via fallbacks JS.
 * 🎙️ **Push-to-Talk** (toque no `ESPAÇO` alterna, segurar fala) e 🔇 **modo silencioso** (respostas só na legenda).
 
 ### 🌤️ Clima · ⏱️ Timers · 📄 Documentos
@@ -130,6 +130,7 @@ GEMINI_API_KEY=...
 GROQ_API_KEY=...
 HF_TOKEN=...
 PORT=3000
+JARVIS_HTTPS_PORT=3443   # HTTPS p/ celular (cert autoassinado)
 ```
 
 ### `appsConfig.js`
