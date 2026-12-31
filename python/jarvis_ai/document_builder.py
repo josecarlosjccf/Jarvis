@@ -431,6 +431,27 @@ def build_pdf(out_path, title, blocks, opts):
                     pass
 
     pdf.output(out_path)
+    return pdf.pages_count()
+
+
+def _estimate_docx_pages(blocks, opts):
+    """Estimativa de páginas DOCX: quebras explícitas + ~500 palavras/pág
+    (Arial 12, A4, margens 2.5cm, justificado)."""
+    words = 0
+    breaks = 0
+    for b in blocks:
+        t = b.get('type')
+        if t == 'paragraph':
+            words += len(str(b.get('text', '')).split())
+        elif t == 'list':
+            for it in b.get('items') or []:
+                words += len(str(it).split())
+        elif t == 'quote' or t == 'destaque':
+            words += len(str(b.get('text', '')).split())
+        elif t == 'heading' and int(b.get('level') or 1) == 1:
+            breaks += 1  # page_break_before em H1
+    est = max(1, breaks + int(words / 500) + 1)
+    return est
 
 
 def main():
@@ -450,12 +471,14 @@ def main():
         return
     try:
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        pages = None
         if fmt == 'pdf':
-            build_pdf(out_path, title, blocks, opts)
+            pages = build_pdf(out_path, title, blocks, opts)
         else:
             build_docx(out_path, title, blocks, opts)
+            pages = _estimate_docx_pages(blocks, opts)
         size = os.path.getsize(out_path)
-        print(json.dumps({'ok': True, 'path': out_path, 'size': size}))
+        print(json.dumps({'ok': True, 'path': out_path, 'size': size, 'pages': pages}))
     except Exception as e:
         print(json.dumps({'ok': False, 'error': str(e)[:400]}))
 

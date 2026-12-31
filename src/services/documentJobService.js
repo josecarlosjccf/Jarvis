@@ -57,6 +57,27 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
     }
   }
 
+  /** Extrai requisitos do pedido: capa, sumário e limites de páginas. */
+  function detectConstraints(text) {
+    const t = String(text || '');
+    const low = t.toLowerCase();
+    const out = {};
+    if (/\bcapa\b/.test(low)) out.incluirCapa = true;
+    if (/sum[aá]rio/.test(low)) out.incluirSumario = true;
+    // "máximo 20 páginas", "no máximo 20 páginas", "até 20 páginas"
+    let m = low.match(/(?:m[aá]ximo(?: de)?|at[eé]|no m[aá]ximo(?: de)?)\s*(\d{1,3})\s*p[aá]ginas?/);
+    if (m) out.maxPages = parseInt(m[1], 10);
+    // "entre 15 e 20 páginas", "de 15 a 20 páginas"
+    m = low.match(/(?:entre|de)\s*(\d{1,3})\s*(?:e|a)\s*(\d{1,3})\s*p[aá]ginas?/);
+    if (m) { out.minPages = parseInt(m[1], 10); out.maxPages = parseInt(m[2], 10); }
+    // "20 páginas" exato (sem min/max explícito)
+    if (!out.maxPages) {
+      m = low.match(/\b(\d{1,3})\s*p[aá]ginas?\b/);
+      if (m) { out.minPages = parseInt(m[1], 10); out.maxPages = parseInt(m[1], 10); }
+    }
+    return out;
+  }
+
   const resolveFinalPath = ({ filename, folder = '', format = '' }) => {
     let effectiveFilename = filename;
     const fmtRaw = String(format || '').toLowerCase().replace(/^\./, '');
@@ -66,7 +87,7 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
     return documentModel.resolveTarget({ filename: effectiveFilename, folder });
   };
 
-  async function generateContent({ filename, title, format, content, opts }) {
+  async function generateContent({ filename, title, format, content, opts, constraints = {}, tighten = 1 }) {
     const brief = String(content ?? '').trim();
     // Só pula o LLM se o conteúdo for realmente um documento completo
     // (>8000 chars E com tabela/gráfico). O Live escreve resumos de ~1-2k
@@ -79,11 +100,23 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
     // muito melhores com dados reais citados).
     const sources = await gatherSources({ title, content: brief });
 
+    // Orçamento de extensão: ~500 palavras/página (Arial 12, A4, justif.).
+    // Se o usuário pediu limite de páginas, o LLM recebe o tamanho-alvo.
+    const targetPages = constraints.maxPages
+      ? Math.max(1, Math.round(((constraints.minPages || 1) + constraints.maxPages) / 2))
+      : constraints.minPages || 0;
+    const totalWords = targetPages ? Math.round(targetPages * 500 * tighten) : 0;
+    const pageNote = constraints.maxPages
+      ? `O documento DEVE ter entre ${constraints.minPages || 1} e ${constraints.maxPages} páginas — calibre a profundidade para caber nesse limite.`
+      : '';
+
     const ctx = [
       `Documento: "${title || filename}" (${format === 'pdf' ? 'PDF' : 'DOCX'}).`,
       `Arquivo: ${filename}`,
       opts?.incluirCapa ? 'Incluir página de capa com o título.' : '',
       opts?.incluirSumario ? 'Incluir sumário.' : '',
+      pageNote,
+      totalWords ? `Orçamento total: ~${totalWords} palavras para o documento inteiro.` : '',
       '',
       'PEDIDO DO USUÁRIO / TEMA:',
       brief || '(sem briefing — desenvolva o tema do título com profundidade)',
@@ -119,10 +152,14 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
     // 2) Geração por seção: cada uma com budget próprio de tokens ->
     //    nenhuma seção sai rasa. Sequencial p/ não estourar rate limit.
     const parts = [];
+    const perSectionWords = totalWords ? Math.max(300, Math.round(totalWords / sections.length)) : 0;
     for (const heading of sections) {
       const isRefs = /refer[eê]ncia/i.test(heading);
+      const wordHint = perSectionWords && !isRefs
+        ? `Escreva aproximadamente ${perSectionWords} palavras nesta seção (~${Math.max(4, Math.round(perSectionWords / 110))} parágrafos).`
+        : '';
       const { text: sectionText } = await aiRouter.generatePlainText(
-        `${ctx}\n\nEscreva AGORA apenas o conteúdo desta seção: "${heading.replace(/^#+\s*/, '')}".\n` +
+        `${ctx}\n\nEscreva AGORA apenas o conteúdo desta seção: "${heading.replace(/^#+\s*/, '')}".\n${wordHint}\n` +
         (isRefs ? 'Use as FONTES PESQUISADAS como base das referências no formato ABNT.\n' : ''),
         { systemPrompt: SECTION_PROMPT, maxTokens: 8192, timeoutMs: 90000 }
       );
@@ -140,24 +177,41 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
   }
 
   async function runJob(job) {
-    const { filename, content, folder, format, title, opts, charts } = job;
+    const { filename, content, folder, format, title, opts, charts, constraints = {} } = job;
     try {
       broadcastState('construindo_arquivo', 'Construindo arquivo...', { startedAt: Date.now() });
 
-      const { text: body, engine } = await generateContent({ filename, title, format, content, opts });
-      if (!body) throw new Error('Nenhum conteúdo gerado para o documento.');
+      // Ciclo de verificação: até 3 tentativas. Cada tentativa gera o
+      // conteúdo, constrói o arquivo e VERIFICA os requisitos (páginas
+      // dentro do range pedido, arquivo íntegro). Falhou -> corrige o
+      // orçamento (mais enxuto se estourou, mais cheio se ficou curto)
+      // e tenta de novo. Na 3ª falha entrega o melhor resultado mesmo
+      // assim, com aviso no log.
+      const MAX_ATTEMPTS = 3;
+      let pages = null;
+      let body = '';
+      let engine = '';
+      let lastPages = null;
+      let tighten = 1;
 
-      const blocks = parseContentBlocks(body.normalize('NFC'));
-      // Gráficos passados como argumento viram blocos chart ao final.
-      for (const spec of Array.isArray(charts) ? charts : []) {
-        if (spec && spec.type) blocks.push({ type: 'chart', spec });
-      }
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const gen = await generateContent({
+          filename, title, format, content, opts, constraints, tighten
+        });
+        body = gen.text; engine = gen.engine;
+        if (!body) throw new Error('Nenhum conteúdo gerado para o documento.');
 
-      const fmtRaw = String(format || '').toLowerCase().replace(/^\./, '');
-      const isRich = fmtRaw === 'pdf' || fmtRaw === 'docx' ||
-        /\.(pdf|docx)$/i.test(String(filename || ''));
+        const blocks = parseContentBlocks(body.normalize('NFC'));
+        for (const spec of Array.isArray(charts) ? charts : []) {
+          if (spec && spec.type) blocks.push({ type: 'chart', spec });
+        }
 
-      if (isRich) {
+        const fmtRaw = String(format || '').toLowerCase().replace(/^\./, '');
+        const isRich = fmtRaw === 'pdf' || fmtRaw === 'docx' ||
+          /\.(pdf|docx)$/i.test(String(filename || ''));
+
+        if (!isRich) break; // formato simples: writers Node direto
+
         const { targetPath, safeName } = resolveFinalPath({ filename, folder, format: fmtRaw });
         const ext = fmtRaw === 'pdf' || /\.pdf$/i.test(safeName) ? 'pdf' : 'docx';
         const outPath = ext === 'pdf' ? targetPath.replace(/\.[^.]+$/, '.pdf') : targetPath.replace(/\.[^.]+$/, '.docx');
@@ -175,31 +229,75 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
           { timeoutMs: JOB_TIMEOUT_MS, maxStdout: 1024 * 1024 }
         );
 
-        if (py?.ok && fs.existsSync(outPath)) {
-          const stats = fs.statSync(outPath);
+        if (!(py?.ok && fs.existsSync(outPath))) {
+          if (py && !py.ok) console.warn(`[Docs] document_builder.py falhou: ${py.error}`);
+          else console.warn('[Docs] Python indisponível.');
+          break; // cai no fallback Node abaixo
+        }
+
+        pages = py.pages ?? null;
+        lastPages = pages;
+        const stats = fs.statSync(outPath);
+
+        // ---- Verificação de requisitos ----
+        const failures = [];
+        if (constraints.maxPages && pages && pages > constraints.maxPages) {
+          failures.push(`páginas ${pages} > máx ${constraints.maxPages}`);
+        }
+        if (constraints.minPages && pages && pages < constraints.minPages) {
+          failures.push(`páginas ${pages} < mín ${constraints.minPages}`);
+        }
+        if (!stats.size || stats.size < 2000) failures.push('arquivo pequeno/demais');
+
+        if (!failures.length) {
           finishJob(job, {
             success: true,
             path: workspace.toRelative(outPath),
             filename: path.basename(outPath),
             format: ext,
             size: stats.size,
+            pages,
             engine
           });
           return;
         }
-        if (py && !py.ok) {
-          console.warn(`[Docs] document_builder.py falhou: ${py.error} — tentando writers Node.`);
-        } else {
-          console.warn('[Docs] Python indisponível — usando writers Node (pdfkit/docx).');
-        }
+
+        console.warn(`[Docs] Tentativa ${attempt}/${MAX_ATTEMPTS} falhou: ${failures.join('; ')}.`);
+        // Ajusta o orçamento para a próxima tentativa:
+        // estourou páginas -> enxuga; ficou curto -> expande.
+        if (pages && constraints.maxPages && pages > constraints.maxPages) tighten *= 0.7;
+        else if (pages && constraints.minPages && pages < constraints.minPages) tighten *= 1.3;
+        else tighten *= 0.85;
       }
 
-      // Fallback Node: writers pdfkit/docx (funciona sem Python).
-      const result = await documentModel.createDocument({
-        filename, content: body, folder, format, title,
-        opts: opts || {}, charts: []
+      // Esgotou tentativas ou caiu no fallback: entrega o último arquivo
+      // construído (ou gera via writers Node) e avisa.
+      if (pages !== null) {
+        console.warn(`[Docs] Entregando após ${MAX_ATTEMPTS} tentativas (${lastPages} páginas).`);
+      } else {
+        // Fallback Node: writers pdfkit/docx (funciona sem Python).
+        const result = await documentModel.createDocument({
+          filename, content: body, folder, format, title,
+          opts: opts || {}, charts: []
+        });
+        finishJob(job, { ...result, engine });
+        return;
+      }
+      // Rebuild final já existe em disco — localiza e entrega.
+      const fmtRaw = String(format || '').toLowerCase().replace(/^\./, '');
+      const { targetPath, safeName } = resolveFinalPath({ filename, folder, format: fmtRaw });
+      const ext = fmtRaw === 'pdf' || /\.pdf$/i.test(safeName) ? 'pdf' : 'docx';
+      const outPath = ext === 'pdf' ? targetPath.replace(/\.[^.]+$/, '.pdf') : targetPath.replace(/\.[^.]+$/, '.docx');
+      const stats = fs.statSync(outPath);
+      finishJob(job, {
+        success: true,
+        path: workspace.toRelative(outPath),
+        filename: path.basename(outPath),
+        format: ext,
+        size: stats.size,
+        pages: lastPages,
+        engine
       });
-      finishJob(job, { ...result, engine });
     } catch (err) {
       failJob(job, err);
     }
@@ -248,6 +346,14 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
         if (args[k] !== undefined && args[k] !== null) flat[k] = args[k];
       }
       job.opts = { ...job.opts, ...flat };
+
+      // Requisitos detectados no texto do pedido (capa, sumário, páginas)
+      // — o Live nem sempre mapeia "faz uma capa" para o parâmetro certo.
+      const scanText = [job.content, job.title, filename].filter(Boolean).join(' ');
+      const constraints = detectConstraints(scanText);
+      job.constraints = constraints;
+      if (constraints.incluirCapa) job.opts.incluirCapa = true;
+      if (constraints.incluirSumario) job.opts.incluirSumario = true;
 
       activeJobs.add(job);
       // Fire-and-forget: o ACK volta na hora; o trabalho corre em background.
