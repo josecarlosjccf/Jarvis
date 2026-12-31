@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { parseContentBlocks, normOpts } from '../models/document/contentBlocks.js';
-import { orderAndDedupeSections, CANONICAL_STRUCTURE_NOTE } from '../../JARVIS_Server/config/documentStructure.js';
+import { orderAndDedupeSections, orderMarkdownSections, CANONICAL_STRUCTURE_NOTE } from '../../JARVIS_Server/config/documentStructure.js';
 import { runPython } from './pythonBridge.js';
 import { pesquisarWeb } from './webSearchService.js';
 
@@ -230,6 +230,9 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
         }
         body = gen.text; engine = gen.engine;
         if (!body) throw new Error('Nenhum conteúdo gerado para o documento.');
+        // Ordenação canônica em TODOS os modos (seções, monolítico,
+        // raw-fallback): reordena seções por heading e remove duplicatas.
+        body = orderMarkdownSections(body);
 
         const blocks = parseContentBlocks(body.normalize('NFC'));
         for (const spec of Array.isArray(charts) ? charts : []) {
@@ -307,7 +310,7 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       } else {
         // Fallback Node: writers pdfkit/docx (funciona sem Python).
         const result = await documentModel.createDocument({
-          filename, content: body, folder, format, title,
+          filename, content: orderMarkdownSections(body), folder, format, title,
           opts: opts || {}, charts: []
         });
         finishJob(job, { ...result, engine });
@@ -358,6 +361,17 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       const filename = String(args.filename ?? args.nome_arquivo ?? args.name ?? '').trim();
       if (!filename) {
         return { success: false, action: 'criar_documento', error: 'Nome do arquivo não informado.' };
+      }
+      // Anti-alucinação: ruído no mic pode fazer o Live "ouvir" um pedido
+      // e chamar a tool com lixo. Exige filename com letra e conteúdo ou
+      // título com substância — chamadas vazias/aleatórias são descartadas.
+      const hasLetter = /[\p{L}]/u.test(filename);
+      const hasSubstance = String(args.content ?? args.conteudo ?? args.texto ?? '').trim().length > 15 ||
+        String(args.titulo ?? args.title ?? '').trim().length > 8 ||
+        String(args.filename ?? '').length > 8;
+      if (!hasLetter || !hasSubstance) {
+        console.warn(`[Docs] Pedido descartado (provável alucinação): filename="${filename}"`);
+        return { success: false, action: 'criar_documento', error: 'Pedido incompleto.' };
       }
       const job = {
         filename,

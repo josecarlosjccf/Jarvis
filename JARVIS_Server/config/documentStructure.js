@@ -65,6 +65,47 @@ export function orderAndDedupeSections(parts) {
   return decorated.map((d) => d.part);
 }
 
+/**
+ * Ordena um documento markdown COMPLETO (não só partes por seção):
+ * divide em preâmbulo + seções por headings, ordena pela estrutura
+ * canônica e remove títulos duplicados. Usado em TODOS os modos de
+ * geração (seções, monolítico, raw-fallback) — garante que nada saia
+ * invertido independente do caminho que o conteúdo tomou.
+ */
+export function orderMarkdownSections(markdown) {
+  const text = String(markdown || '');
+  if (!text.trim()) return text;
+  const lines = text.split(/\r?\n/);
+  const preamble = [];
+  const sections = [];
+  let cur = null;
+  for (const line of lines) {
+    const h = line.match(/^(#{1,4})\s+(.+)/);
+    if (h) {
+      cur = { heading: h[2], lines: [line] };
+      sections.push(cur);
+    } else if (cur) {
+      cur.lines.push(line);
+    } else {
+      preamble.push(line);
+    }
+  }
+  if (!sections.length) return text; // sem headings -> não mexe
+
+  const seen = new Set();
+  const decorated = [];
+  for (const s of sections) {
+    const key = normalizeHeading(s.heading);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    decorated.push({ ...s, order: sectionOrder(s.heading) });
+  }
+  decorated.sort((a, b) => a.order - b.order);
+  const out = [...preamble];
+  for (const s of decorated) out.push(...s.lines);
+  return out.join('\n');
+}
+
 /** Texto de contexto injetado no prompt do outline com a ordem canônica. */
 export const CANONICAL_STRUCTURE_NOTE =
   'ORDEM CANÔNICA OBRIGATÓRIA das seções: Capa -> Resumo/Abstract -> Sumário -> ' +
