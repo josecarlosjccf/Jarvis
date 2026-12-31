@@ -346,7 +346,7 @@ export class AiRouterService {
             // 503 = alta demanda temporária: espera e tenta o mesmo modelo 1x
             // antes de descartar — spikes passam em segundos.
             if (res.status === 503) {
-              await new Promise((r) => setTimeout(r, 2500));
+              await new Promise((r) => setTimeout(r, 800));
               const retry = await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.geminiApiKey}`,
                 {

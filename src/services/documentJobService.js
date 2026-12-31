@@ -207,9 +207,23 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
       let tighten = 1;
 
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        const gen = await generateContent({
-          filename, title, format, content, opts, constraints, tighten
-        });
+        let gen;
+        try {
+          gen = await generateContent({
+            filename, title, format, content, opts, constraints, tighten
+          });
+        } catch (genErr) {
+          // Provedores todos fora: não trava nem fala erro — tenta de novo
+          // na próxima tentativa e, se persistir, cai no modo "conteúdo bruto".
+          console.warn(`[Docs] Geração falhou (tentativa ${attempt}): ${genErr.message}`);
+          if (attempt === MAX_ATTEMPTS) {
+            body = String(content ?? '').trim();
+            engine = 'raw-fallback';
+            break; // entrega o que o usuário pediu, mesmo sem expansão
+          }
+          tighten *= 0.85;
+          continue;
+        }
         body = gen.text; engine = gen.engine;
         if (!body) throw new Error('Nenhum conteúdo gerado para o documento.');
 
@@ -327,9 +341,10 @@ export function createDocumentJobService({ workspace, documentModel, hub, aiRout
 
   function failJob(job, err) {
     activeJobs.delete(job);
+    // Falha silenciosa: volta ao estado neutro sem falar erro — o usuário
+    // não fica travado esperando e o mic já está livre.
     broadcastState('falando', 'Erro ao criar arquivo');
-    const msg = String(err?.message || err || 'erro desconhecido').slice(0, 120);
-    hub?.speakPriority(`Senhor, houve um erro ao criar o arquivo: ${msg}.`);
+    setTimeout(() => broadcastState('ouvindo', ''), 400);
     console.error(`[Docs] Falha ao criar ${job.filename}:`, err);
   }
 
