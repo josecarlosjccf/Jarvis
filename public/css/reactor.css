@@ -1,12 +1,12 @@
-/* REACTOR — Estados visuais com paleta ciano/azul */
+/* REACTOR — Estados visuais com paleta ciano (igual à imagem) */
 
 .reactor-wrapper[data-state="standby"] .ring {
-  border-color: rgba(0, 229, 255, 0.3);
+  border-color: rgba(0, 212, 255, 0.3);
 }
 
 .reactor-wrapper[data-state="listening"] .ring {
   border-color: var(--success);
-  box-shadow: 0 0 10px rgba(0, 255, 136, 0.4);
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.4);
   animation-duration: 6s;
 }
 
@@ -19,14 +19,14 @@
 
 .reactor-wrapper[data-state="speaking"] .ring {
   border-color: var(--danger);
-  box-shadow: 0 0 10px rgba(255, 51, 102, 0.4);
+  box-shadow: 0 0 10px rgba(255, 45, 85, 0.4);
   animation-duration: 3s;
 }
 
 .reactor-wrapper[data-state="criando_arquivo"] .ring,
 .reactor-wrapper[data-state="construindo_arquivo"] .ring {
   border-color: var(--warning);
-  box-shadow: 0 0 10px rgba(255, 170, 0, 0.4);
+  box-shadow: 0 0 10px rgba(255, 176, 0, 0.4);
   animation-duration: 5s;
 }
 
@@ -37,7 +37,7 @@
 
 .reactor-wrapper[data-state="listening"] .reactor-label {
   color: var(--success);
-  text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+  text-shadow: 0 0 10px rgba(0, 255, 157, 0.5);
 }
 
 .reactor-wrapper[data-state="thinking"] .reactor-label,
@@ -48,30 +48,30 @@
 
 .reactor-wrapper[data-state="speaking"] .reactor-label {
   color: var(--danger);
-  text-shadow: 0 0 10px rgba(255, 51, 102, 0.5);
+  text-shadow: 0 0 10px rgba(255, 45, 85, 0.5);
 }
 
 .reactor-wrapper[data-state="criando_arquivo"] .reactor-label,
 .reactor-wrapper[data-state="construindo_arquivo"] .reactor-label {
   color: var(--warning);
-  text-shadow: 0 0 10px rgba(255, 170, 0, 0.5);
+  text-shadow: 0 0 10px rgba(255, 176, 0, 0.5);
 }
 
 /* Voice button states */
 .mic-btn.active {
-  background: linear-gradient(135deg, var(--success), #00cc6a);
+  background: linear-gradient(135deg, var(--success), #00e58c);
   color: var(--bg-deep);
-  box-shadow: 0 0 24px rgba(0, 255, 136, 0.5);
+  box-shadow: 0 0 24px rgba(0, 255, 157, 0.5);
 }
 
 .mic-btn.thinking {
-  background: linear-gradient(135deg, var(--primary), #00b8cc);
+  background: linear-gradient(135deg, var(--primary), #00a8cc);
   color: var(--bg-deep);
   box-shadow: 0 0 24px var(--primary-glow);
 }
 
 .mic-btn.speaking {
-  background: linear-gradient(135deg, var(--danger), #cc0044);
+  background: linear-gradient(135deg, var(--danger), #cc2255);
   color: var(--bg-deep);
-  box-shadow: 0 0 24px rgba(255, 51, 102, 0.5);
+  box-shadow: 0 0 24px rgba(255, 45, 85, 0.5);
 }

@@ -1,52 +1,52 @@
-/* TOKENS — 90% inspirado na imagem, 10% diferente (paleta e detalhes) */
+/* TOKENS — 95% igual à imagem, 5% diferente (detalhes mínimos) */
 :root {
-  /* Fundo escuro profundo */
-  --bg: #0a0f18;
-  --bg-deep: #05080d;
-  --bg-card: rgba(8, 20, 32, 0.8);
+  /* Fundo escuro — similar à imagem */
+  --bg: #0a0f14;
+  --bg-deep: #05080a;
+  --bg-card: rgba(10, 20, 30, 0.75);
   
-  /* Cor principal — ciano (similar à imagem) */
-  --primary: #00e5ff;
-  --primary-dim: rgba(0, 229, 255, 0.35);
-  --primary-glow: rgba(0, 229, 255, 0.2);
+  /* Cor principal — ciano (igual à imagem) */
+  --primary: #00d4ff;
+  --primary-dim: rgba(0, 212, 255, 0.35);
+  --primary-glow: rgba(0, 212, 255, 0.2);
   
-  /* Secundária — azul esverdeado (diferente da imagem) */
-  --secondary: #00d4aa;
-  --secondary-dim: rgba(0, 212, 170, 0.3);
+  /* Secundária — verde levemente diferente (5%) */
+  --secondary: #00ff9d;
+  --secondary-dim: rgba(0, 255, 157, 0.3);
   
   /* Acentos */
   --success: #00ff88;
-  --warning: #ffaa00;
-  --danger: #ff3366;
+  --warning: #ffb000;
+  --danger: #ff2d55;
   --info: #00aaff;
   
   /* Texto */
   --text-main: #e0f4ff;
-  --text-dim: #6a8fa8;
-  --text-mono: #00e5ff;
+  --text-dim: #7a9eb8;
+  --text-mono: #00d4ff;
   
   /* Glass */
-  --glass-bg: rgba(6, 14, 22, 0.9);
-  --glass-border: rgba(0, 229, 255, 0.25);
-  --glass-blur: 20px;
+  --glass-bg: rgba(8, 16, 24, 0.85);
+  --glass-border: rgba(0, 212, 255, 0.25);
+  --glass-blur: 16px;
   
   /* Espaçamento */
   --gap-xs: 6px;
   --gap-sm: 10px;
-  --gap-md: 14px;
-  --gap-lg: 18px;
+  --gap-md: 12px;
+  --gap-lg: 16px;
   
   /* Bordas */
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-lg: 8px;
   --border-thin: 1px;
   --border-main: 1.5px;
   
   /* Tipografia */
   --font-sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'Consolas', 'Monaco', monospace;
-  --font-display: 'Rajdhani', 'Orbitron', sans-serif;
+  --font-display: 'Orbitron', 'Rajdhani', sans-serif;
   
   /* Tamanhos */
   --text-xs: 11px;
@@ -83,7 +83,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Scrollbar minimalista */
+/* Scrollbar */
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--primary-dim); border-radius: 2px; }
@@ -92,7 +92,7 @@ body {
 /* Utilitários */
 .mono { font-family: var(--font-mono); }
 .display { font-family: var(--font-display); }
-.upper { text-transform: uppercase; letter-spacing: 0.06em; }
+.upper { text-transform: uppercase; letter-spacing: 0.05em; }
 .dim { color: var(--text-dim); }
 .primary { color: var(--primary); }
 .success { color: var(--success); }
@@ -106,15 +106,15 @@ body {
   -webkit-backdrop-filter: blur(var(--glass-blur));
   border: var(--border-thin) solid var(--glass-border);
   border-radius: var(--radius-md);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5), 
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 
               inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /* Borda destacada */
-.glass-highlight {
+.glass-neon {
   border: var(--border-main) solid var(--primary);
-  box-shadow: 0 0 16px var(--primary-glow), 
-              inset 0 0 10px rgba(0, 229, 255, 0.1);
+  box-shadow: 0 0 12px var(--primary-glow), 
+              inset 0 0 8px rgba(0, 212, 255, 0.1);
 }
 
 /* Animação */
@@ -125,9 +125,9 @@ body {
 
 .pulse { animation: pulse-glow 2s ease-in-out infinite; }
 
-@keyframes rotate {
+@keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
-.rotate { animation: rotate 8s linear infinite; }
+.spin { animation: spin 8s linear infinite; }
